@@ -1,0 +1,980 @@
+// Offline acceptance board and portable reviewer page.
+// Only explicitly selected business evidence crosses the developer/customer boundary.
+const statuses = {
+  manual: "人工验收",
+  missing: "缺少记录",
+  failed: "执行失败",
+  stale: "需重新验证",
+  ready: "待确认",
+};
+const decisions = { pending: "待确认", accepted: "已接受", rework: "需返工" };
+const allowed = (r) => ["manual", "ready"].includes(r.status);
+const localKey = "doneack.manual.1";
+let custom = null,
+  index = 0,
+  view = "all",
+  fileBusy = false;
+function boardState() {
+  return custom || state;
+}
+function plan() {
+  return custom || data;
+}
+function items() {
+  return plan().criteria;
+}
+function ann(row) {
+  return boardState().annotations[row.id] || {};
+}
+function verdict(row) {
+  const a = ann(row);
+  return a.decision === "rework"
+    ? "rework"
+    : a.decision === "accepted" && allowed(row)
+      ? "accepted"
+      : "pending";
+}
+function invalidatePage() {
+  if (boardState().lastPacket) boardState().lastPacket = "edited";
+}
+function dirty() {
+  if (!custom) {
+    save();
+    return;
+  }
+  try {
+    localStorage.setItem(localKey, JSON.stringify(custom));
+  } catch {
+    text("saveState", "本机空间不足，请先导出。");
+    toast("未能存到本机，关闭前请导出验收页。");
+  }
+}
+function download(name, value, type) {
+  const url = URL.createObjectURL(new Blob([value], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+function badge(r) {
+  let v = verdict(r),
+    caption = v === "pending" ? statuses[r.status] : decisions[v];
+  return (
+    '<span class="pill ' +
+    (v === "pending" ? r.status : v) +
+    '">' +
+    esc(caption) +
+    "</span>"
+  );
+}
+function detailText(r) {
+  const result = r.result;
+  if (r.status === "manual") return "请按实际使用结果确认，并写下判断依据。";
+  if (!result)
+    return (
+      "尚未记录检查，请按此编号执行 " +
+      (r.kind === "unittest" ? "test" : "check") +
+      " 并重新生成报告。"
+    );
+  if (r.status === "stale") return "文件、清单或运行时状态有变化。请重跑检查。";
+  return (
+    (r.kind === "unittest"
+      ? "unittest · 有效用例 " +
+        (result.ran ?? 0) +
+        " · 跳过 " +
+        (result.skipped ?? 0)
+      : "命令执行") +
+    " · 退出码 " +
+    result.code
+  );
+}
+function lineFor(r) {
+  return (
+    r.id +
+    " · " +
+    r.title +
+    " [" +
+    decisions[verdict(r)] +
+    " / " +
+    statuses[r.status] +
+    "]"
+  );
+}
+function acceptanceLines() {
+  const out = ["## 逐项验收", "", md(plan().title), ""];
+  for (const r of items()) {
+    const a = ann(r);
+    out.push("- " + md(lineFor(r)));
+    if (a.note) out.push("  - 验收说明 " + md(a.note));
+    if (a.evidence) out.push("  - 观察记录 " + md(a.evidence));
+    if (a.photo) out.push("  - 有附图，请查看验收页。");
+  }
+  return out.concat("");
+}
+function followUps() {
+  return items()
+    .filter((r) => verdict(r) !== "accepted")
+    .map(
+      (r) =>
+        "- " +
+        md(r.id) +
+        " " +
+        (verdict(r) === "rework" ? "返工" : "复核") +
+        " " +
+        md(r.title) +
+        (ann(r).note ? " — " + md(ann(r).note) : ""),
+    );
+}
+function feedback() {
+  return {
+    schema: "doneack-review/1",
+    revision: plan().revision,
+    title: plan().title,
+    votes: Object.fromEntries(
+      items().map((r) => [
+        r.id,
+        { decision: verdict(r), note: ann(r).note || "" },
+      ]),
+    ),
+  };
+}
+function changeTab(board) {
+  $("board").hidden = !board;
+  $("developer").hidden = board;
+  $("boardTab").classList.toggle("active", board);
+  $("diffTab").classList.toggle("active", !board);
+}
+function renderBoard() {
+  const all = items(),
+    n = all.length;
+  const done = all.filter((r) => verdict(r) === "accepted").length;
+  const back = all.filter((r) => verdict(r) === "rework" || !allowed(r)).length;
+  const todo = n - done - back,
+    pct = n ? Math.round((100 * done) / n) : 0;
+  text("projectTitle", plan().title);
+  text("nCriteria", n);
+  text("nChanges", files.length);
+  text("nLogs", data.checks.length);
+  $("demo").hidden = !data.demo || !!custom;
+  for (const id of ["diffTab", "logTab", "compare", "generated"])
+    $(id).hidden = !!custom;
+  document.querySelector(".project").hidden = !!custom;
+  text(
+    "limitations",
+    custom
+      ? "独立验收 · 仅保存在当前浏览器"
+      : "报告为生成时的快照 · 开发报告包含源代码",
+  );
+  text("startNew", custom ? "切回原报告" : "＋ 新建验收");
+  $("share").disabled = !n;
+  if (!n) {
+    $("board").innerHTML =
+      '<div class="blankPlan"><h2>为这个项目创建验收清单</h2><p>每行填写一个可验证的结果。保存为 doneack.json，放在 Git 项目根目录后重新生成。</p><button class="primary" id="setup">创建清单</button></div>';
+    $("setup").onclick = () => newBoard(true);
+    return;
+  }
+  const shown = all
+    .map((r, i) => [r, i])
+    .filter(
+      ([r]) =>
+        view === "all" ||
+        (view === "pending" && verdict(r) === "pending" && allowed(r)) ||
+        (view === "issue" && (verdict(r) === "rework" || !allowed(r))) ||
+        (view === "accepted" && verdict(r) === "accepted"),
+    );
+  if (!shown.some(([, i]) => i === index)) index = shown[0]?.[1] ?? 0;
+  const summary =
+    '<section class="score"><div class="scoreTop"><h2>验收进度</h2><b>' +
+    done +
+    " / " +
+    n +
+    '</b><span class="push"></span><span class="keyDot pendingDot">待确认 ' +
+    todo +
+    '</span><span class="keyDot issueDot">待处理 ' +
+    back +
+    '</span><span class="keyDot doneDot">已接受 ' +
+    done +
+    '</span></div><div class="rail" aria-label="已接受 ' +
+    pct +
+    '%"><i style="width:' +
+    (done * 100) / n +
+    '%"></i><i style="width:' +
+    (back * 100) / n +
+    '%"></i></div></section>';
+  const controls =
+    '<div class="workControls"><div class="switches">' +
+    [
+      ["all", "全部"],
+      ["pending", "待确认"],
+      ["issue", "待处理"],
+      ["accepted", "已接受"],
+    ]
+      .map(
+        ([k, v]) =>
+          '<button class="' +
+          (view === k ? "active" : "") +
+          '" data-show="' +
+          k +
+          '">' +
+          v +
+          "</button>",
+      )
+      .join("") +
+    '</div><span class="push"></span><button id="moreOps" class="basic">' +
+    icon("download") +
+    "回执与清单</button></div>";
+  const list = shown
+    .map(
+      ([r, i]) =>
+        '<button class="criterion ' +
+        (i === index ? "current" : "") +
+        '" data-item="' +
+        i +
+        '"><span class="badgeIcon ' +
+        (verdict(r) === "accepted"
+          ? "checked"
+          : !allowed(r) || verdict(r) === "rework"
+            ? "attention"
+            : "") +
+        '">' +
+        icon(
+          verdict(r) === "accepted"
+            ? "checkCircle"
+            : !allowed(r) || verdict(r) === "rework"
+              ? "fail"
+              : r.kind === "manual"
+                ? "note"
+                : "flask",
+        ) +
+        '</span><span class="nameGroup"><small>' +
+        esc(r.id) +
+        "　" +
+        (r.kind === "unittest"
+          ? "Python 测试"
+          : r.kind === "manual"
+            ? "人工检查"
+            : "命令检查") +
+        (ann(r).photo ? " · 附图" : "") +
+        "</small><b>" +
+        esc(r.title) +
+        "</b></span>" +
+        badge(r) +
+        "</button>",
+    )
+    .join("");
+  $("board").innerHTML =
+    summary +
+    controls +
+    '<div class="boardGrid"><div class="cases">' +
+    (list || '<div class="blank">当前筛选下没有验收项。</div>') +
+    '</div><div id="inspector"></div></div>';
+  $("moreOps").onclick = operations;
+  $("board")
+    .querySelectorAll("[data-show]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (fileBusy) return;
+          view = b.dataset.show;
+          renderBoard();
+        }),
+    );
+  $("board")
+    .querySelectorAll("[data-item]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (fileBusy) return;
+          index = +b.dataset.item;
+          renderBoard();
+          if (innerWidth < 760)
+            $("inspector").scrollIntoView({ block: "start" });
+        }),
+    );
+  if (shown.length) inspect(all[index]);
+  else $("inspector").hidden = true;
+}
+function inspect(r) {
+  const a = ann(r),
+    issue = !allowed(r);
+  const result = r.result;
+  $("inspector").innerHTML =
+    '<div class="inspectionTitle"><span class="caseId">' +
+    esc(r.id) +
+    "</span>" +
+    badge(r) +
+    "</div><h2>" +
+    esc(r.title) +
+    "</h2>" +
+    '<div class="proof ' +
+    (issue ? "danger" : "") +
+    '"><div>' +
+    icon(issue ? "fail" : result ? "flask" : "note") +
+    "<b>" +
+    esc(detailText(r)) +
+    "</b></div>" +
+    (result
+      ? "<p>" + esc(result.name) + " · " + esc(when(result.time)) + "</p>"
+      : "") +
+    (r.watch?.length
+      ? "<p>跟踪范围 " + esc(r.watch.join(", ")) + " 和测试文件</p>"
+      : "") +
+    (issue
+      ? "<p>当前证据不足。记录问题后可退回，重新生成报告前不能接受此项。</p>"
+      : "") +
+    "</div>" +
+    '<label for="observed">观察记录 <small>会展示给验收人</small></label><textarea id="observed" rows="2" maxlength="1600" placeholder="操作步骤、预期和实际结果">' +
+    esc(a.evidence) +
+    "</textarea>" +
+    '<div class="attachments"><button class="linkBtn" id="attach">' +
+    icon("files") +
+    (a.photo ? "替换截图" : "附上截图") +
+    '</button><input id="photo" hidden type="file" accept="image/jpeg,image/png,image/webp">' +
+    (a.photo
+      ? '<button id="removePhoto" class="linkBtn">移除截图</button>'
+      : "<small>PNG / JPG / WebP</small>") +
+    '</div><div id="imageHere"></div>' +
+    '<label for="reason">验收说明 <small>做决定时必填</small></label><textarea id="reason" rows="2" maxlength="1600" placeholder="确认依据，或需要修改的内容">' +
+    esc(a.note) +
+    "</textarea>" +
+    '<div class="judge"><button class="linkBtn" id="resetVote">待确认</button><span class="push"></span><button id="reject" class="basic">退回修改</button><button id="accept" class="primary" ' +
+    (issue ? "disabled" : "") +
+    ">" +
+    icon("check") +
+    "接受此项</button></div>";
+  if (a.photo) {
+    const img = document.createElement("img");
+    img.src = a.photo;
+    img.alt = "验收截图";
+    $("imageHere").appendChild(img);
+    $("removePhoto").onclick = () => {
+      invalidatePage();
+      a.photo = "";
+      record("pending");
+    };
+  }
+  function record(decision, draw = true) {
+    if ((a.evidence || "") !== $("observed").value) invalidatePage();
+    a.evidence = $("observed").value;
+    a.note = $("reason").value;
+    a.decision = decision;
+    boardState().annotations[r.id] = a;
+    dirty();
+    if (draw) renderBoard();
+  }
+  function decide(v) {
+    if (v === "accepted" && issue) return;
+    if (v !== "pending" && !$("reason").value.trim()) {
+      toast("请填写验收说明");
+      $("reason").focus();
+      return;
+    }
+    record(v);
+    toast("已保存 · " + decisions[v]);
+  }
+  $("observed").oninput = $("reason").oninput = () => {
+    if (a.decision && a.decision !== "pending") {
+      const id = document.activeElement.id,
+        at = $(id).selectionStart;
+      record("pending");
+      $(id).focus();
+      $(id).setSelectionRange(at, at);
+      toast("内容已变更，请重新确认");
+    } else record("pending", false);
+  };
+  $("attach").onclick = () => $("photo").click();
+  $("photo").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
+      f.size > 8 * 1024 * 1024
+    )
+      return toast("请选择 8 MB 内的有效图片");
+    fileBusy = true;
+    try {
+      const img = await createImageBitmap(f);
+      const canvas = document.createElement("canvas"),
+        ratio = Math.min(1, 1400 / Math.max(img.width, img.height));
+      canvas.width = Math.max(1, Math.round(ratio * img.width));
+      canvas.height = Math.max(1, Math.round(ratio * img.height));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.close();
+      const photo = canvas.toDataURL("image/jpeg", 0.83);
+      if (
+        photo.length +
+          items().reduce(
+            (sum, i) => sum + (r === i ? 0 : ann(i).photo?.length || 0),
+            0,
+          ) >
+        2800000
+      )
+        return toast("截图总量已达上限，请缩小图片");
+      if (items()[index] !== r) return;
+      invalidatePage();
+      a.photo = photo;
+      record("pending");
+    } catch {
+      toast("无法读取图片，请换一张截图");
+    } finally {
+      fileBusy = false;
+    }
+  };
+  $("accept").onclick = () => decide("accepted");
+  $("reject").onclick = () => decide("rework");
+  $("resetVote").onclick = () => decide("pending");
+}
+function operations() {
+  dialog(
+    "回执与清单",
+    '<p>JSON 回执记录每一项的决定和说明。对方可以在独立验收页下载回执，再发回给你。</p><p>只接收同一版的回执。导入会替换当前决定和验收说明，保留观察记录和截图。请先保存需要保留的旧回执。</p><p>清单仅含需求定义，不含验收结果。</p><p id="importStatus" role="status"></p>',
+    [
+      ...(custom
+        ? [
+            [
+              "保存草稿文件",
+              () =>
+                download(
+                  "DoneAck.draft.json",
+                  JSON.stringify({
+                    schema: "doneack-draft/1",
+                    draft: custom,
+                  }),
+                  "application/json",
+                ),
+            ],
+          ]
+        : []),
+      [
+        "下载清单",
+        () => {
+          download(
+            "doneack.json",
+            JSON.stringify(
+              {
+                title: plan().title,
+                criteria: items().map(({ id, title, kind, watch }) => ({
+                  id,
+                  title,
+                  kind,
+                  watch,
+                })),
+              },
+              null,
+              2,
+            ),
+            "application/json",
+          );
+        },
+      ],
+      ["导入回执", () => $("receive").click()],
+      [
+        "下载回执",
+        () =>
+          download(
+            "DoneAck.review.json",
+            JSON.stringify(feedback(), null, 2),
+            "application/json",
+          ),
+        "primary",
+      ],
+    ],
+  );
+}
+function validateReply(payload) {
+  if (
+    payload?.schema !== "doneack-review/1" ||
+    payload.revision !== plan().revision ||
+    !payload.votes ||
+    Object.keys(payload.votes).length !== items().length
+  )
+    throw Error("回执与当前版本不符，请检查项目和验收记录。");
+  if (
+    payload.packet &&
+    boardState().lastPacket &&
+    payload.packet !== boardState().lastPacket
+  )
+    throw Error("验收页已经更新，请使用最近导出的页面重新验收。");
+  const out = {};
+  for (const r of items()) {
+    const v = payload.votes[r.id];
+    if (
+      !v ||
+      typeof v.decision !== "string" ||
+      !Object.hasOwn(decisions, v.decision) ||
+      typeof v.note !== "string" ||
+      v.note.length > 1600 ||
+      (!v.note.trim() && v.decision !== "pending") ||
+      (!allowed(r) && v.decision === "accepted")
+    )
+      throw Error("无效决定或存在无法接受的条目。");
+    out[r.id] = { ...ann(r), decision: v.decision, note: v.note };
+  }
+  return out;
+}
+$("receive").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  e.target.value = "";
+  try {
+    if (f.size > 1024 * 1024) throw Error("文件大于 1 MB。");
+    const votes = validateReply(JSON.parse(await f.text()));
+    if (!modal.open || !$("importStatus")) return;
+    dialog(
+      "确认更新回执",
+      "<p>将替换本版 " +
+        items().length +
+        " 条验收说明和决定。接受 " +
+        Object.values(votes).filter((r) => r.decision === "accepted").length +
+        " 条，退回 " +
+        Object.values(votes).filter((r) => r.decision === "rework").length +
+        " 条。</p>",
+      [
+        ["取消", () => modal.close()],
+        [
+          "应用回执",
+          () => {
+            boardState().annotations = votes;
+            dirty();
+            modal.close();
+            view = "all";
+            renderBoard();
+            toast("已导入回执");
+          },
+          "primary",
+        ],
+      ],
+    );
+  } catch (err) {
+    if ($("importStatus")) text("importStatus", err.message);
+  }
+};
+function restoreDraft(draft) {
+  const valid = (s, n) => typeof s === "string" && s.length <= n;
+  const bad = () => {
+    throw Error("草稿内容无效，请选择原始草稿文件。");
+  };
+  if (
+    !draft ||
+    !valid(draft.title, 100) ||
+    !draft.title.trim() ||
+    typeof draft.revision !== "string" ||
+    !/^[0-9a-f]{32}$/.test(draft.revision) ||
+    !Array.isArray(draft.criteria) ||
+    draft.criteria.length < 1 ||
+    draft.criteria.length > 80
+  )
+    bad();
+  const clean = {
+    title: draft.title,
+    revision: draft.revision,
+    annotations: {},
+    criteria: [],
+  };
+  if (
+    typeof draft.lastPacket === "string" &&
+    /^(edited|[0-9a-f]{24})$/.test(draft.lastPacket)
+  )
+    clean.lastPacket = draft.lastPacket;
+  let size = 0;
+  for (const [i, r] of draft.criteria.entries()) {
+    const id = "AC-" + String(i + 1).padStart(2, "0");
+    if (!r || r.id !== id || !valid(r.title, 300) || !r.title.trim()) bad();
+    clean.criteria.push({
+      id,
+      title: r.title,
+      status: "manual",
+      kind: "manual",
+    });
+    const a = draft.annotations?.[id] || {};
+    const { note = "", evidence = "", photo = "", decision = "pending" } = a;
+    if (
+      !valid(note, 1600) ||
+      !valid(evidence, 1600) ||
+      !valid(photo, 2800000) ||
+      (photo && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo)) ||
+      (size += photo.length) > 2800000 ||
+      typeof decision !== "string" ||
+      !Object.hasOwn(decisions, decision) ||
+      (decision !== "pending" && !note.trim())
+    )
+      bad();
+    clean.annotations[id] = { note, evidence, photo, decision };
+  }
+  return clean;
+}
+function newBoard(setup = false) {
+  if (custom) {
+    custom = null;
+    index = 0;
+    view = "all";
+    renderBoard();
+    return;
+  }
+  const has = (() => {
+    try {
+      return !!localStorage.getItem(localKey);
+    } catch {
+      return false;
+    }
+  })();
+  function activate(obj) {
+    custom = obj;
+    index = 0;
+    view = "all";
+    dirty();
+    modal.close();
+    changeTab(true);
+    renderBoard();
+  }
+  dialog(
+    setup ? "创建仓库清单" : "新建独立验收",
+    "<p>填写可观察的结果，每行一条。" +
+      (setup
+        ? "下载后放到仓库根目录，再重新生成 Git 报告。"
+        : "无需 Git。当前浏览器只保留最近一份独立草稿，新建会替换旧草稿。") +
+      '</p><label for="job">项目名称</label><textarea rows="1" id="job" maxlength="100" placeholder="例如，春招岗位筛选页"></textarea><label for="lines">验收标准</label><textarea id="lines" rows="7" placeholder="选择上海后只显示上海岗位&#10;重复岗位只保留一条&#10;导出表格保留原始招聘链接"></textarea><p id="inputError" role="status"></p>',
+    [
+      ...(!setup ? [["打开草稿文件", () => $("draftFile").click()]] : []),
+      ...(has && !setup
+        ? [
+            [
+              "恢复上份草稿",
+              () => {
+                try {
+                  activate(
+                    restoreDraft(JSON.parse(localStorage.getItem(localKey))),
+                  );
+                } catch {
+                  toast("草稿不可用");
+                }
+              },
+            ],
+          ]
+        : []),
+      [
+        setup ? "下载清单" : "开始验收",
+        () => {
+          const title = $("job").value.trim(),
+            lines = $("lines")
+              .value.split(/\r?\n/)
+              .map((x) => x.trim())
+              .filter(Boolean);
+          if (
+            !title ||
+            /[\n\r\t]/.test(title) ||
+            lines.length < 1 ||
+            lines.length > 80 ||
+            lines.some((v) => v.length > 300)
+          )
+            return text(
+              "inputError",
+              "项目名称限一行，验收项 1–80 条，每条不超过 300 字。",
+            );
+          const result = {
+            title,
+            criteria: lines.map((title, i) => ({
+              id: "AC-" + String(i + 1).padStart(2, "0"),
+              title,
+              kind: "manual",
+            })),
+          };
+          if (setup) {
+            download(
+              "doneack.json",
+              JSON.stringify(result, null, 2),
+              "application/json",
+            );
+            modal.close();
+            return;
+          }
+          result.criteria.forEach((i) => (i.status = "manual"));
+          activate({
+            ...result,
+            revision: Array.from(
+              crypto.getRandomValues(new Uint8Array(16)),
+              (v) => v.toString(16).padStart(2, "0"),
+            ).join(""),
+            annotations: {},
+          });
+        },
+        "primary",
+      ],
+    ],
+  );
+  $("draftFile").onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      if (f.size > 4 * 1024 * 1024) throw Error();
+      const parsed = JSON.parse(await f.text());
+      if (parsed.schema !== "doneack-draft/1") throw Error();
+      if (modal.open && $("inputError")) activate(restoreDraft(parsed.draft));
+    } catch {
+      if ($("inputError"))
+        text(
+          "inputError",
+          "草稿无法读取，请选择本工具保存的 .draft.json 文件。",
+        );
+    }
+  };
+}
+$("startNew").onclick = () => newBoard();
+$("boardTab").onclick = () => changeTab(true);
+$("diffTab").onclick = () => {
+  if (!custom) changeTab(false);
+};
+$("logTab").onclick = () => $("evidence").click();
+const gitHandoff = $("handoff").onclick;
+$("handoff").onclick = () => {
+  if (!custom) return gitHandoff();
+  const body = [
+    "# 交接单",
+    "",
+    ...acceptanceLines(),
+    "## 待办",
+    "",
+    ...followUps(),
+  ].join("\n");
+  dialog(
+    "验收交接单",
+    '<textarea id="manualText" rows="14" readonly></textarea>',
+    [
+      [
+        "下载 Markdown",
+        () =>
+          download("DoneAck.handoff.md", body, "text/markdown;charset=utf-8"),
+        "primary",
+      ],
+    ],
+  );
+  $("manualText").value = body;
+};
+
+// This function is serialized into the standalone reviewer file. No dependency on repository data.
+function reviewerPage() {
+  const el = (id) => document.getElementById(id);
+  const packet = JSON.parse(el("payload").textContent),
+    answer = {};
+  const storeKey = "reviewer." + packet.packet;
+  document.title = packet.title + " · 验收";
+  el("title").textContent = packet.title;
+  el("version").textContent =
+    (packet.demo ? "演示项目 · " : "") +
+    "验收版本 " +
+    packet.revision.slice(0, 10);
+  function create(parent, tag, txt, cls) {
+    const e = document.createElement(tag);
+    e.textContent = txt || "";
+    if (cls) e.className = cls;
+    parent.appendChild(e);
+    return e;
+  }
+  function summary() {
+    const replies = Object.values(answer);
+    const count = (k) => replies.filter((v) => v.decision === k).length;
+    el("progress").textContent =
+      "共 " +
+      replies.length +
+      " 项　 已接受 " +
+      count("accepted") +
+      "　 退回 " +
+      count("rework") +
+      "　 待确认 " +
+      count("pending");
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(answer));
+    } catch {
+      el("alert").textContent = "本地保存不可用，关闭页面前请下载回执。";
+    }
+  }
+  let previous = {};
+  try {
+    previous = JSON.parse(localStorage.getItem(storeKey) || "{}");
+  } catch {}
+  for (const item of packet.items) {
+    const vote = (answer[item.id] = previous[item.id] || {
+      decision: "pending",
+      note: "",
+    });
+    const section = create(el("items"), "article");
+    create(section, "small", item.id + "  /  " + item.status);
+    create(section, "h2", item.title);
+    create(section, "p", item.summary, "proof");
+    if (item.evidence) create(section, "p", item.evidence);
+    if (item.photo) {
+      const img = create(section, "img");
+      img.src = item.photo;
+      img.alt = "验收截图";
+    }
+    const label = create(section, "label", "验收说明");
+    const note = create(label, "textarea");
+    note.rows = 2;
+    note.maxLength = 1600;
+    note.value = vote.note;
+    note.placeholder = "填写接受依据，或说明如何复现问题";
+    const row = create(section, "div", "", "actions");
+    const warning = create(section, "div", "", "warning");
+    warning.setAttribute("role", "status");
+    const buttons = {};
+    function update() {
+      for (const key of Object.keys(buttons))
+        buttons[key].setAttribute(
+          "aria-pressed",
+          String(vote.decision === key),
+        );
+      summary();
+    }
+    for (const [key, title] of [
+      ["pending", "待确认"],
+      ["rework", "退回修改"],
+      ["accepted", "接受此项"],
+    ]) {
+      const b = (buttons[key] = create(row, "button", title, key));
+      b.disabled = key === "accepted" && !item.canAccept;
+      b.onclick = () => {
+        if (key !== "pending" && !note.value.trim()) {
+          warning.textContent = "请先填写验收说明。";
+          note.focus();
+          return;
+        }
+        vote.decision = key;
+        warning.textContent = "";
+        update();
+      };
+    }
+    if (!item.canAccept)
+      create(
+        section,
+        "p",
+        "执行证据不足，请退回或等待开发者重新验证。",
+        "notice",
+      );
+    note.oninput = () => {
+      vote.note = note.value;
+      vote.decision = "pending";
+      warning.textContent = "";
+      update();
+    };
+    update();
+  }
+  el("download").onclick = () => {
+    const feedback = {
+      schema: "doneack-review/1",
+      revision: packet.revision,
+      packet: packet.packet,
+      title: packet.title,
+      votes: answer,
+    };
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(feedback, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    const a = create(document.body, "a");
+    a.href = url;
+    a.download = "DoneAck.review.json";
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  };
+  el("print").onclick = () => window.print();
+}
+function clientDocument(packet) {
+  const safe = JSON.stringify(packet)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+  return (
+    '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'\">" +
+    "<title>交付验收</title><style>" +
+    $("clientStyle").textContent +
+    "</style></head><body>" +
+    '<header><strong>DoneAck</strong><span id="version"></span></header><main><h1 id="title"></h1>' +
+    "<p>逐项检查，填写说明后选择接受或退回。完成后请下载回执，发回给交付方。本页不自动发送任何信息。</p>" +
+    '<div class="bar"><b id="progress"></b><button id="print">打印</button><button class="primary" id="download">下载回执</button></div>' +
+    '<p id="alert" role="status"></p><div id="items"></div></main>' +
+    '<script type="application/json" id="payload">' +
+    safe +
+    "<\/script><script>(" +
+    reviewerPage.toString() +
+    ")()<\/script></body></html>"
+  );
+}
+function clientPacket() {
+  return {
+    revision: plan().revision,
+    title: plan().title,
+    demo: !custom && data.demo,
+    packet: Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) =>
+      v.toString(16).padStart(2, "0"),
+    ).join(""),
+    items: items().map((r) => ({
+      id: r.id,
+      title: r.title,
+      status: statuses[r.status],
+      summary: detailText(r),
+      canAccept: allowed(r),
+      evidence: ann(r).evidence || "",
+      photo: ann(r).photo || "",
+    })),
+  };
+}
+$("share").onclick = () => {
+  if (fileBusy) return toast("请等待截图处理完成");
+  const packet = clientPacket();
+  dialog(
+    "导出独立验收页",
+    "<p>给验收人一份可以离线填写的 HTML。对方下载 JSON 回执后发回给你。每份新页面从待确认开始。</p>" +
+      '<div class="alert">包含项目名称、验收标准、执行摘要、观察记录和附图。请检查文字与图片中的隐私信息。不会打包源码、文件路径、命令标签、内部批注或你的验收说明。</div>' +
+      "<h3>" +
+      esc(packet.title) +
+      "</h3>" +
+      packet.items
+        .map(
+          (i) =>
+            '<div class="row"><b>' +
+            esc(i.id + " · " + i.title) +
+            "</b><small>" +
+            esc(i.summary) +
+            '</small><span class="observedText">' +
+            esc(i.evidence) +
+            "</span>" +
+            (i.photo
+              ? '<img class="previewPhoto" src="' +
+                esc(i.photo) +
+                '" alt="验收截图">'
+              : "") +
+            "</div>",
+        )
+        .join(""),
+    [
+      ["取消", () => modal.close()],
+      [
+        "下载独立验收页",
+        () => {
+          download(
+            "DoneAck-acceptance.html",
+            clientDocument(packet),
+            "text/html;charset=utf-8",
+          );
+          boardState().lastPacket = packet.packet;
+          dirty();
+          modal.close();
+        },
+        "primary",
+        "download",
+      ],
+    ],
+  );
+};
+changeTab(items().length > 0);
+renderBoard();

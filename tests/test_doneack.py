@@ -1,0 +1,375 @@
+"""Integration tests with isolated, real Git repositories. No network."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from doneack import cli, core
+
+
+class Repository(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name).resolve()
+        self.root = self.dir / "我的 repo"
+        self.root.mkdir()
+        env = patch.dict(os.environ, {"DONEACK_HOME": str(self.dir / "data")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.git("init", "-q")
+        for key, value in [
+            ("user.email", "local@example.invalid"),
+            ("user.name", "Test"),
+            ("commit.gpgsign", "false"),
+            ("core.autocrlf", "false"),
+        ]:
+            self.git("config", key, value)
+
+    def git(self, *cmd):
+        return subprocess.check_output(["git", "-C", str(self.root), *cmd])
+
+    def put(self, name, data):
+        p = self.root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data.encode() if isinstance(data, str) else data)
+        return p
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-m", "baseline", "-q")
+        return self.git("rev-parse", "HEAD").decode().strip()
+
+    def files(self, base="HEAD"):
+        return {f["path"]: f for f in core.review(self.root, base)["files"]}
+
+    def test_unborn_and_clean(self):
+        self.assertEqual(self.files(), {})
+        self.put("a", "abc")
+        self.assertEqual(self.files()["a"]["status"], "A")
+        self.commit()
+        self.assertEqual(self.files(), {})
+
+    def test_no_git_mutations_in_combined_report(self):
+        self.put("old.txt", "hello\n")
+        self.put("a.txt", "zero\n")
+        self.put(".gitignore", "logs/\n")
+        self.commit()
+        self.put("a.txt", "intermediate\n")
+        self.git("add", "a.txt")
+        self.put("a.txt", "one\ntwo\n")
+        self.put("tests/test_日本.py", "ok\n")
+        self.put("logs/debug", "skip")
+        (self.root / "old.txt").unlink()
+        before = self.git("status", "--porcelain=v1", "-z")
+        index = (self.root / ".git/index").read_bytes()
+        f = self.files()
+        self.assertEqual(set(f), {"tests/test_日本.py", "old.txt", "a.txt"})
+        self.assertEqual(f["old.txt"]["status"], "D")
+        self.assertEqual(f["old.txt"]["minus"], 1)
+        self.assertEqual((f["a.txt"]["plus"], f["a.txt"]["minus"]), (2, 1))
+        self.assertTrue(f["tests/test_日本.py"]["test"])
+        self.assertEqual((self.root / ".git/index").read_bytes(), index)
+        self.assertEqual(before, self.git("status", "--porcelain=v1", "-z"))
+
+    def test_checkpoint_persists_over_commits(self):
+        self.put("draft.txt", "uncommitted\n")
+        tag = core.snapshot(self.root, "任务一")["id"]
+        self.put("draft.txt", "uncommitted\nnew\n")
+        self.commit()
+        self.assertFalse(self.files())
+        f = self.files(tag)["draft.txt"]
+        self.assertEqual((f["plus"], f["minus"]), (1, 0))
+        self.assertEqual(core.snapshots(self.root)[0]["name"], "任务一")
+        core.drop_snapshot(self.root, tag)
+        self.assertFalse(core.snapshots(self.root))
+        self.assertTrue((self.root / "draft.txt").exists())
+
+    def test_commit_or_invalid_base(self):
+        self.put("a", "a")
+        ref = self.commit()
+        self.put("b", "b")
+        self.commit()
+        self.assertEqual(set(self.files(ref)), {"b"})
+        with self.assertRaises(core.LensError):
+            self.files("not-a-branch")
+
+    def test_line_endings_and_blank(self):
+        self.put("a", "line\n")
+        self.commit()
+        self.put("a", "line\r\n")
+        self.put("empty", b"")
+        self.assertEqual(set(self.files()), {"empty"})
+        self.put("a", "line")
+        self.assertIn("eof", self.files()["a"])
+
+    def test_hidden_or_undecodable(self):
+        self.put("blob.bin", b"\0abc")
+        self.put("gbk.txt", b"\xff\x81")
+        self.put("large.js", b"a" * (core.MAX_FILE + 1))
+        self.put("config/.env.local", "example-do-not-show")
+        self.put("credentials.json", "also-do-not-show")
+        data = core.review(self.root)
+        self.assertEqual(len(data["files"]), 5)
+        self.assertTrue(all(f["reason"] and not f["rows"] for f in data["files"]))
+        self.assertNotIn(b"do-not-show", cli.render(data))
+        tag = core.snapshot(self.root, "protected")["id"]
+        saved = core.read_json(core.home_for(self.root) / "snapshots" / (tag + ".json"))
+        self.assertNotIn("body", saved["config/.env.local"])
+        self.assertNotIn("body", saved["credentials.json"])
+
+    def test_no_link_traversal(self):
+        p = self.dir / "outside"
+        p.write_text("outside secret")
+        try:
+            (self.root / "reference").symlink_to(p)
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        self.assertFalse(self.files()["reference"]["rows"])
+        self.assertNotIn("outside secret", str(self.files()))
+
+    def test_data_cannot_close_embedded_script(self):
+        text = "</script><img src=x onerror=alert(1)> & 你好"
+        self.put("file.txt", text)
+        page = cli.render(core.review(self.root)).decode()
+        self.assertNotIn(text, page)
+        data = json.loads(re.search(r'id="report">(.*?)</script>', page).group(1))
+        self.assertEqual(data["files"][0]["rows"][1][-1], text)
+
+    def test_command_evidence(self):
+        self.put("a", "v1")
+        self.assertEqual(core.review(self.root)["checks"], [])
+        code = core.check(
+            self.root,
+            [sys.executable, "-c", "import sys;sys.exit(3)", "demo-private-arg"],
+        )
+        self.assertEqual(code, 3)
+        records = core.review(self.root)["checks"]
+        self.assertEqual(records[0]["state"], "current")
+        self.assertNotIn("demo-private-arg", str(records))
+        self.put("a", "v2")
+        self.assertEqual(core.review(self.root)["checks"][0]["state"], "stale")
+        self.assertEqual(
+            core.check(self.root, [sys.executable, "-c", "pass"], "test-ok"), 0
+        )
+        self.assertEqual(core.review(self.root)["checks"][0]["name"], "test-ok")
+
+    def test_command_changed_tree(self):
+        core.check(self.root, [sys.executable, "-c", 'open("new.txt","w").close()'])
+        self.assertEqual(core.review(self.root)["checks"][0]["state"], "changed")
+
+    def test_no_overwrite(self):
+        kept = self.put("existing.html", "keep")
+        for p in [kept, self.root / "new.html"]:
+            with self.assertRaises(core.LensError):
+                cli.generate(self.root, "HEAD", p, False)
+        self.assertEqual(kept.read_bytes(), b"keep")
+        self.assertFalse((self.root / "new.html").exists())
+        self.assertTrue(
+            cli.generate(self.root, "HEAD", self.dir / "file.html", False).exists()
+        )
+        with self.assertRaises(core.LensError):
+            cli.generate(self.root, "HEAD", self.dir / "file.html", False)
+
+    def test_limited_preview(self):
+        self.put("many.txt", "x\n" * 3100)
+        f = self.files()["many.txt"]
+        self.assertTrue(f["partial"])
+        self.assertEqual(f["plus"], 3100)
+        self.assertEqual(len(f["rows"]), 2500)
+
+    def test_root_from_subdir(self):
+        self.put("sub/a", "abc")
+        self.assertEqual(core.repo_root(self.root / "sub"), self.root)
+
+    def test_nested_data_rejected(self):
+        with patch.dict(os.environ, {"DONEACK_HOME": str(self.root / "private")}):
+            with self.assertRaises(core.LensError):
+                core.snapshot(self.root, "test")
+
+    def test_sparse_paths_are_not_reported_as_removals(self):
+        self.put("file.py", "pass")
+        self.commit()
+        self.git("update-index", "--skip-worktree", "file.py")
+        with self.assertRaises(core.LensError):
+            self.files()
+
+    def test_latest_snapshot_and_cache(self):
+        core.snapshot(self.root, "first")
+        second = core.snapshot(self.root, "second")
+        self.assertEqual(core.snapshots(self.root)[0]["id"], second["id"])
+        self.put("src/__pycache__/ignored.pyc", b"abc")
+        self.assertFalse(self.files(second["id"]))
+
+    def test_cli_smoke(self):
+        path = self.dir / "project.html"
+        cmd = [
+            sys.executable,
+            str(Path(__file__).resolve().parents[1] / "run.py"),
+            "-C",
+            str(self.root),
+        ]
+        subprocess.run(cmd + ["snapshot", "start"], check=True)
+        self.put("foo.py", "print(0)\n")
+        subprocess.run(
+            cmd + ["check", "--label", "unit", "--", sys.executable, "-c", "pass"],
+            check=True,
+        )
+        subprocess.run(
+            cmd + ["report", "--base", "latest", "-o", str(path), "--no-open"],
+            check=True,
+        )
+        page = path.read_text("utf8")
+        self.assertIn("foo.py", page)
+        self.assertIn('"state":"current"', page)
+        self.assertIn('"name":"unit"', page)
+
+    def plan(self, kind="unittest", watch=None):
+        item = {"id": "AC-01", "title": "效果符合预期", "kind": kind}
+        if watch is not None:
+            item["watch"] = watch
+        return self.put(
+            "doneack.json", json.dumps({"title": "演示", "criteria": [item]})
+        )
+
+    def unit(self, statement="self.assertTrue(True)", query=""):
+        self.put(
+            "tests/test_work.py",
+            "import unittest\nclass Work(unittest.TestCase):\n    def test_actual(self):\n        "
+            + statement
+            + "\n",
+        )
+        return core.check(
+            self.root, [], criterion="AC-01", unit=("tests", "test*.py", query)
+        )
+
+    def status(self):
+        return core.review(self.root)["criteria"][0]["status"]
+
+    def receipt(self):
+        return {
+            "schema": "doneack-review/1",
+            "revision": core.review(self.root)["revision"],
+            "votes": {"AC-01": {"decision": "accepted", "note": "检查完成"}},
+        }
+
+    def test_plan_is_declarative(self):
+        from doneack import acceptance as ac
+
+        p = ac.init_plan(self.root)
+        with self.assertRaises(FileExistsError):
+            ac.init_plan(self.root)
+        data = json.loads(p.read_text("utf-8"))
+        for fields in [
+            {"command": "python -V"},
+            {"id": "AC-02"},
+            {"id": "__proto__"},
+            {"watch": ["../*"]},
+            {"kind": "exec"},
+        ]:
+            data = json.loads(json.dumps(ac.SAMPLE))
+            data["criteria"][0].update(fields)
+            self.put("doneack.json", json.dumps(data))
+            with self.assertRaises(core.LensError):
+                ac.read_plan(self.root)
+
+    def test_manual_review_and_revision(self):
+        from doneack import acceptance as ac
+
+        self.assertFalse(ac.evaluate(core.review(self.root))["pass"])
+        self.plan("manual")
+        self.assertEqual("manual", self.status())
+        r = self.receipt()
+        self.assertTrue(ac.evaluate(core.review(self.root), r)["pass"])
+        r["votes"]["AC-01"]["note"] = "  "
+        self.assertFalse(ac.evaluate(core.review(self.root), r)["pass"])
+        self.put("src.py", "pass")
+        with self.assertRaises(core.LensError):
+            ac.evaluate(core.review(self.root), r)
+
+    def test_kind_binding(self):
+        self.plan()
+        with self.assertRaises(core.LensError):
+            core.check(
+                self.root, [sys.executable, "-c", "pass"], "unittest", criterion="AC-01"
+            )
+        self.assertEqual(self.status(), "missing")
+        self.assertEqual(self.unit(), 0)
+        self.assertEqual(self.status(), "ready")
+        self.assertEqual(self.unit("self.fail()"), 1)
+        self.assertEqual(self.status(), "failed")
+
+    def test_skips_and_empty_selection_do_not_pass(self):
+        self.plan()
+        self.assertEqual(self.unit(query="unknown_function"), 5)
+        self.assertEqual(self.unit("self.skipTest('not now')"), 5)
+        self.assertEqual(self.status(), "failed")
+        self.assertEqual(core.review(self.root)["criteria"][0]["result"]["skipped"], 1)
+
+    def test_scope_and_test_drift(self):
+        self.plan(watch=["src/*"])
+        self.put("src/logic.py", "pass")
+        self.assertEqual(self.unit(), 0)
+        self.put("README.md", "updated")
+        self.assertEqual(self.status(), "ready")
+        self.put("tests/test_work.py", "")
+        self.assertEqual(self.status(), "stale")
+        self.unit()
+        self.put("src/logic.py", "print(1)")
+        self.assertEqual(self.status(), "stale")
+        self.unit()
+        self.plan(watch=["src/*.py"])
+        self.assertEqual(self.status(), "stale")
+
+    def test_missing_scope_and_conditional_evidence(self):
+        self.plan("command", ["src/*"])
+        with self.assertRaises(core.LensError):
+            core.check(self.root, [sys.executable, "-c", "pass"], criterion="AC-01")
+        self.put("src/a", "a")
+        for code, expected in [(0, "ready"), (3, "failed")]:
+            self.assertEqual(
+                core.check(
+                    self.root,
+                    [sys.executable, "-c", f"raise SystemExit({code})"],
+                    criterion="AC-01",
+                ),
+                code,
+            )
+            self.assertEqual(self.status(), expected)
+        self.assertEqual(
+            core.check(
+                self.root,
+                [sys.executable, "-c", "open('src/a','w').write('b')"],
+                criterion="AC-01",
+            ),
+            0,
+        )
+        self.assertEqual(self.status(), "stale")
+
+    def test_cli_gate(self):
+        self.plan()
+        args = ["-C", str(self.root), "gate"]
+        self.assertEqual(cli.main(args), 1)
+        p = self.dir / "report.review.json"
+
+        def gate():
+            p.write_text(json.dumps(self.receipt()), encoding="utf-8")
+            return cli.main(args + [str(p)])
+
+        self.assertEqual(gate(), 1)
+        self.unit()
+        self.assertEqual(gate(), 0)
+        self.unit()
+        self.assertEqual(cli.main(args + [str(p)]), 2)
+        p.write_bytes(b" " * 1048577)
+        self.assertEqual(cli.main(args + [str(p)]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

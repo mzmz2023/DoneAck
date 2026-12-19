@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DoneAck · 变更审查</title>
+<style>/*STYLE*/</style>
+<style id="clientStyle" media="not all">/*CLIENT_CSS*/</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#087d65"/><path fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="M17 7.4 8.5 12.5v10L17 28l9-5.5v-10L17 7.4ZM10 13.5l9.8.1L25 22M17.2 27l4.3-8M20 9l-6.6 11.7H24M9 18.5l5.3 7.5"/><circle cx="17.5" cy="17.6" r="3" fill="#087d65"/></svg>Done<em>Ack</em></div>
+  <div class="project"><span data-i="folder"></span><b id="repo"></b><span class="branch"><span data-i="branch"></span><span id="branch"></span></span></div>
+  <span class="push"></span>
+  <span class="private"><span data-i="lock"></span>仅本地</span>
+  <button class="iconBtn" id="help" title="使用帮助和快捷键" aria-label="使用帮助和快捷键"><span data-i="help"></span></button>
+  <button class="basic" id="handoff"><span data-i="files"></span>交接单</button>
+  <button class="primary" id="share"><span data-i="send"></span>导出验收页</button>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div class="headline"><h1 id="projectTitle">交付验收</h1><span id="demo" hidden>示例项目</span></div>
+    <div class="compare" id="compare"><span data-i="commit"></span><span id="base"></span><span data-i="arrow"></span>当前工作区</div>
+    <div class="time" id="generated"><span data-i="clock"></span><span id="stamp"></span></div>
+  </div>
+  <nav id="nav" aria-label="报告视图">
+    <button id="boardTab" class="active"><span data-i="checkCircle"></span>验收清单 <span id="nCriteria"></span></button>
+    <button id="diffTab"><span data-i="code"></span>代码变更 <span id="nChanges"></span></button>
+    <button id="logTab"><span data-i="flask"></span>执行记录 <span id="nLogs"></span></button>
+    <span class="push"></span>
+    <button id="startNew">＋ 新建验收</button>
+  </nav>
+  <section id="board"></section>
+  <div id="developer" hidden>
+  <section class="summary" aria-label="工作区概要">
+    <div class="metric"><div class="label"><span data-i="files"></span>变更文件</div><div class="stat"><strong id="count"></strong><span class="hint" id="breakdown"></span></div></div>
+    <div class="metric"><div class="label"><span data-i="code"></span>代码行变化</div><div class="stat"><strong class="plus" id="add"></strong><strong class="minus" id="del"></strong><div id="bars" title="可比较文本的增删占比"></div></div></div>
+    <button class="metric" id="evidence"><span class="label"><span data-i="flask"></span>命令执行<span class="open" data-i="right"></span></span><span class="stat" id="testval"></span></button>
+    <div class="metric progress"><div><div class="label"><span data-i="checkCircle"></span>审查进度</div><div class="stat"><strong id="done"></strong><span id="outof"></span></div></div><svg viewBox="0 0 46 46" class="ring"><circle cx="23" cy="23" r="19"/><circle id="arc" cx="23" cy="23" r="19" pathLength="100" stroke-dasharray="0 100"/><text x="23" y="26" text-anchor="middle" id="percent">0%</text></svg></div>
+  </section>
+  <section class="studio">
+    <aside>
+      <div class="sideHeading"><h2>文件列表</h2><span id="filtered"></span><span class="push"></span><select aria-label="筛选文件" id="filter">
+        <option value="all">全部文件</option><option value="todo">待审查</option><option value="done">已审查</option><option value="test">测试文件</option><option value="notes">有批注</option><option value="A">新增</option><option value="M">修改</option><option value="D">删除</option></select>
+      </div>
+      <label class="search"><span data-i="search"></span><input type="search" id="find" autocomplete="off" placeholder="搜索文件或路径" aria-label="搜索文件或路径"><kbd>/</kbd></label>
+      <div id="list"></div>
+      <div class="sideBottom"><button id="next" class="quiet">下一个待审文件<span data-i="arrow"></span></button></div>
+    </aside>
+    <article>
+      <div id="target">
+        <div class="fileTop"><span id="kind"></span><div id="filepath"></div><button class="iconBtn" id="copyPath" title="复制文件路径" aria-label="复制文件路径"><span data-i="copy"></span></button>
+          <span class="push"></span>
+          <button id="note" class="basic"><span data-i="note"></span><span id="noteLabel">批注</span></button>
+          <button id="review" class="approve"><span data-i="check"></span><span id="reviewLabel">标为已审</span></button>
+        </div>
+        <div class="fileSub"><div class="tabs"><button id="unified"><span data-i="unified"></span>统一</button><button id="split"><span data-i="split"></span>并排</button></div><span id="qualifier"></span><span class="push"></span><span id="fileStats"></span><div class="steps"><button class="iconBtn" id="prevFile" title="上一文件 (K)" aria-label="上一文件"><span data-i="up"></span></button><button class="iconBtn" id="nextFile" title="下一文件 (J)" aria-label="下一文件"><span data-i="down"></span></button></div></div>
+        <button id="comment" hidden></button>
+        <div id="diff" tabindex="0" aria-label="代码差异"></div>
+      </div>
+      <div id="empty" hidden></div>
+    </article>
+  </section>
+  </div>
+  <footer><span id="limitations"></span><span id="saveState">进度与批注仅保存在此浏览器</span></footer>
+</main>
+<input type="file" hidden id="draftFile" accept=".json,application/json">
+<input type="file" hidden id="receive" accept=".json,application/json">
+<dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="application/json" id="report">DATA_JSON</script>
+<script>/*SCRIPT*/</script>
+</body></html>

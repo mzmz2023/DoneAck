@@ -1,0 +1,3651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DoneAck · 变更审查</title>
+<style>:root {
+  --ink: #172635;
+  --muted: #637384;
+  --line: #dfe5e9;
+  --muted2: #7c8b99;
+  --teal: #087c65;
+  --pale: #e8f6f1;
+  --red: #c34053;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --sans:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+    "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f7f9;
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+input,
+textarea,
+select {
+  outline-color: var(--teal);
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0;
+  white-space: nowrap;
+  transition:
+    background 0.14s,
+    color 0.14s;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #00a786;
+  outline-offset: -2px;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+[hidden] {
+  display: none !important;
+}
+.wrap {
+  width: min(1440px, 93%);
+  margin: auto;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 26px;
+  line-height: 1.4;
+  font-weight: 690;
+  letter-spacing: 0.01em;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 650;
+}
+h3 {
+  font-size: 14px;
+  margin: 18px 0 6px;
+}
+.push {
+  flex: 1;
+}
+.ico {
+  width: 17px;
+  height: 17px;
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+  stroke-width: 1.75;
+}
+[data-i] {
+  display: inline-flex;
+  align-items: center;
+}
+header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.top,
+.brand,
+.project,
+.branch,
+.private,
+.intro,
+.headline,
+.compare,
+.time,
+.stat,
+.label,
+.progress,
+.sideHeading,
+.search,
+.fileTop,
+.fileSub,
+.tabs,
+.steps,
+.dialogHead,
+.actions,
+footer,
+.row,
+.item,
+.bad,
+.good,
+.sub {
+  display: flex;
+  align-items: center;
+}
+.top {
+  height: 68px;
+  gap: 16px;
+}
+.brand {
+  font-size: 21px;
+  gap: 9px;
+  letter-spacing: -0.9px;
+  font-weight: 720;
+  color: #102336;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+.brand svg {
+  width: 34px;
+}
+.project {
+  border-left: 1px solid var(--line);
+  height: 25px;
+  padding-left: 21px;
+  margin-left: 5px;
+  gap: 9px;
+  min-width: 0;
+}
+.project .ico {
+  color: var(--muted);
+}
+.project b,
+.branch span:last-child,
+#base {
+  max-width: 20vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.project b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.branch,
+.private,
+.compare,
+.time,
+.label,
+.hint,
+.sideBottom,
+footer {
+  color: var(--muted);
+}
+.branch {
+  gap: 5px;
+  font: 12px var(--mono);
+  background: #f1f4f7;
+  border-radius: 6px;
+  padding: 5px 8px;
+  margin-left: 3px;
+  min-width: 0;
+}
+.branch .ico,
+.private .ico,
+.time .ico {
+  width: 14px;
+  height: 14px;
+}
+.private,
+.time {
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.iconBtn {
+  width: 29px;
+  height: 30px;
+  color: var(--muted);
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.iconBtn:hover:not(:disabled),
+.quiet:hover:not(:disabled) {
+  background: #ecf1f4;
+  color: var(--ink);
+}
+#help .ico {
+  width: 20px;
+  height: 20px;
+}
+.primary,
+.basic,
+.approve {
+  padding: 0 14px;
+  border-radius: 7px;
+  height: 35px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.primary {
+  background: var(--teal);
+  color: white;
+  box-shadow: 0 1px 2px #0034241c;
+}
+.primary:hover {
+  background: #066953;
+}
+.basic {
+  border: 1px solid #d9e0e6;
+  background: white;
+}
+.basic:hover {
+  background: #f5f7fa;
+}
+.approve,
+.basic.active {
+  color: #056e57;
+  border: 1px solid #abdcca;
+  background: #edfaf4;
+}
+.approve:hover,
+.basic.active:hover {
+  background: #d9f4e8;
+}
+.approve.active {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: white;
+}
+.intro {
+  padding: 28px 0 21px;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.headline {
+  gap: 12px;
+}
+#demo,
+.tag {
+  font-size: 11.5px;
+  font-weight: 520;
+  line-height: 1.3;
+  padding: 4px 8px;
+  white-space: nowrap;
+  border-radius: 5px;
+  color: #725921;
+  background: #fff3d6;
+  border: 1px solid #f1dfb2;
+}
+.compare {
+  gap: 9px;
+  font-size: 13px;
+  padding-left: 18px;
+  border-left: 1px solid #d6dee4;
+}
+.compare .ico {
+  width: 16px;
+}
+.time {
+  margin-left: auto;
+}
+.summary,
+.studio,
+dialog {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 13px;
+  box-shadow:
+    0 2px 4px #17263403,
+    0 1px 1px #17263403;
+  overflow: hidden;
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1.13fr 1fr 1fr 1fr;
+  padding: 20px 0;
+  margin-bottom: 20px;
+}
+.metric {
+  position: relative;
+  min-width: 0;
+  padding: 0 clamp(16px, 2.1vw, 34px);
+}
+.metric + .metric {
+  border-left: 1px solid var(--line);
+}
+button.metric {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  justify-content: flex-start;
+  white-space: normal;
+}
+button.metric:hover .label,
+button.metric:hover .open {
+  color: var(--teal);
+}
+.label {
+  font-size: 13px;
+  gap: 7px;
+  font-weight: 500;
+}
+.label .ico {
+  width: 16px;
+  height: 16px;
+}
+.open {
+  margin-left: auto;
+}
+.stat {
+  margin-top: 10px;
+  gap: 12px;
+  line-height: 1.2;
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  height: 30px;
+  text-align: left;
+}
+strong {
+  font:
+    bold 26px/1.15 "Segoe UI",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+.stat .hint {
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 5px;
+}
+.stat .plus,
+.stat .minus {
+  font-size: 23px;
+}
+.plus,
+.good {
+  color: #078457;
+}
+.minus,
+.bad {
+  color: var(--red);
+}
+#bars {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+  align-items: center;
+}
+#bars span {
+  display: block;
+  width: 5px;
+  height: 17px;
+  border-radius: 1px;
+}
+.good,
+.bad,
+.unknown {
+  font-size: 14px;
+  font-weight: 550;
+  gap: 5px;
+}
+.unknown {
+  color: var(--muted);
+}
+.good .ico,
+.bad .ico {
+  width: 16px;
+}
+#testval {
+  gap: 15px;
+}
+.progress {
+  justify-content: space-between;
+}
+.progress .stat {
+  gap: 7px;
+}
+#outof {
+  color: var(--muted);
+  font-size: 16px;
+  align-self: flex-end;
+  margin-bottom: 3px;
+}
+.ring {
+  width: 49px;
+  height: 49px;
+  flex-shrink: 0;
+}
+.ring circle {
+  fill: none;
+  stroke: #e7edef;
+  stroke-width: 3.7;
+}
+.ring #arc {
+  stroke: var(--teal);
+  transform: rotate(-90deg);
+  transform-origin: center;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.3s;
+}
+.ring text {
+  font-size: 10px;
+  font-weight: 600;
+  fill: #536575;
+}
+.studio {
+  display: grid;
+  grid-template-columns: clamp(286px, 25vw, 356px) minmax(0, 1fr);
+  min-height: 490px;
+}
+aside {
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sideHeading {
+  padding: 18px 19px 14px;
+  gap: 8px;
+}
+#filtered {
+  background: #eff2f5;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #607281;
+}
+select {
+  border: none;
+  color: var(--muted);
+  background: white;
+  cursor: pointer;
+  font-size: 12px;
+  max-width: 110px;
+}
+.search {
+  margin: 0 17px 14px;
+  gap: 8px;
+  border: 1px solid var(--line);
+  height: 35px;
+  border-radius: 7px;
+  padding: 0 9px;
+  background: #fafbfc;
+  color: #79909d;
+}
+.search:focus-within {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px #087c650d;
+}
+.search input {
+  border: 0;
+  outline: none;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  font-size: 13px;
+  color: var(--ink);
+  width: 100%;
+}
+::placeholder {
+  color: #8796a4;
+}
+kbd {
+  font: 12px var(--mono);
+  background: white;
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+#list {
+  flex: 1;
+  overflow: auto;
+  max-height: max(337px, calc(100vh - 480px));
+  padding-bottom: 7px;
+}
+.item {
+  padding: 12px 17px;
+  width: 100%;
+  text-align: left;
+  gap: 11px;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  justify-content: flex-start;
+}
+.item:hover {
+  background: #f6f9fa;
+}
+.item.selected {
+  background: #eaf7f3;
+  border-left-color: #0b9477;
+}
+.kind {
+  font: 600 12px/21px var(--mono);
+  text-align: center;
+  min-width: 21px;
+  height: 21px;
+  border-radius: 5px;
+  display: inline-block;
+}
+.M {
+  background: #e6efff;
+  color: #3768bf;
+}
+.A {
+  background: #dbf5e7;
+  color: #08754b;
+}
+.D {
+  background: #fee8eb;
+  color: #bc4153;
+}
+.fname {
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+.fname > b,
+.fname > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  white-space: nowrap;
+}
+.fname > b {
+  font: 600 13px/1.55 var(--sans);
+}
+.fname > small {
+  font: 12px/1.55 var(--sans);
+  color: var(--muted);
+  margin-top: 2px;
+}
+.selected .fname > b {
+  color: #096451;
+}
+.fname svg {
+  margin-left: 3px;
+  width: 13px;
+}
+.nums {
+  display: inline-flex;
+  gap: 7px;
+  font: 550 12px var(--mono);
+}
+.sideBottom {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.quiet {
+  font-size: 13px;
+  color: var(--muted);
+  width: 100%;
+  border-radius: 6px;
+  padding: 7px 0;
+}
+article {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#target {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.fileTop {
+  padding: 14px 19px;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+}
+#filepath {
+  font: 600 14px/1.5 var(--mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#filepath span {
+  font-weight: 400;
+  color: var(--muted);
+}
+.fileTop button {
+  font-size: 12.5px;
+  height: 32px;
+  padding: 0 10px;
+}
+.fileTop .iconBtn {
+  padding: 0;
+}
+.fileTop .ico {
+  width: 15px;
+  height: 15px;
+}
+.fileSub {
+  gap: 16px;
+  padding: 9px 19px;
+  border-bottom: 1px solid var(--line);
+  min-height: 48px;
+}
+.tabs {
+  background: #eff2f5;
+  border-radius: 7px;
+  padding: 3px;
+  gap: 1px;
+}
+.tabs button {
+  color: var(--muted);
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 3px 10px;
+  gap: 5px;
+}
+.tabs .on {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 3px #1322381f;
+  font-weight: 550;
+}
+.tabs .ico {
+  width: 14px;
+  height: 14px;
+}
+#fileStats {
+  display: flex;
+  align-items: center;
+}
+#qualifier {
+  color: var(--muted);
+  font-size: 12px;
+}
+.steps {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+}
+.steps .iconBtn {
+  height: 24px;
+}
+#diff {
+  max-height: max(390px, calc(100vh - 434px));
+  overflow: auto;
+  min-height: 260px;
+  outline-offset: -3px;
+  scrollbar-width: thin;
+  scrollbar-color: #c4d0d8 transparent;
+}
+.code {
+  min-width: 100%;
+  width: max-content;
+  display: table;
+  border-spacing: 0;
+  tab-size: 4;
+  font: 13px/25px var(--mono);
+  color: #243a4c;
+}
+.code > div {
+  display: table-row;
+}
+.code > div > span {
+  display: table-cell;
+  vertical-align: top;
+}
+.no,
+.sign,
+.hunk {
+  user-select: none;
+}
+.no {
+  width: 43px;
+  min-width: 43px;
+  text-align: right;
+  padding: 0 11px 0 6px;
+  font-size: 12px;
+  color: #8b99a8;
+  background: #f9fafc;
+}
+.sign {
+  width: 31px;
+  min-width: 31px;
+  text-align: center;
+  font-weight: 600;
+}
+.txt {
+  padding-right: 22px;
+  white-space: pre;
+}
+.ins {
+  background: #e3f8eb;
+}
+.ins .no {
+  background: #d0f1df;
+  color: #448263;
+}
+.ins .sign {
+  color: #098658;
+}
+.rem {
+  background: #ffebee;
+}
+.rem .no {
+  background: #ffdee4;
+  color: #a46a73;
+}
+.rem .sign {
+  color: #d04356;
+}
+.hunk,
+.hunk .no {
+  background: #eef4fc;
+  color: #587698;
+  font-size: 12px;
+  line-height: 31px;
+}
+.hunk .no {
+  background: #e5effa;
+}
+.hunk .txt {
+  font-weight: 500;
+}
+.kw {
+  color: #8544b3;
+}
+.str {
+  color: #116886;
+}
+.num {
+  color: #3b61b5;
+}
+.com {
+  color: #778797;
+  font-style: italic;
+}
+.fn {
+  color: #7851a5;
+}
+.pair {
+  width: 100%;
+  table-layout: fixed;
+}
+.pair .no {
+  width: 36px;
+  min-width: 0;
+}
+.pair .sign {
+  width: 21px;
+  min-width: 0;
+}
+.pair .txt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: 8px;
+}
+.pair .txt:nth-child(3) {
+  border-right: 1px solid #d6dfe7;
+}
+.ghost {
+  background: #f5f7f9;
+}
+.blank,
+#empty {
+  margin: auto;
+  text-align: center;
+  color: var(--muted);
+  padding: 55px 20px;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.blank .ico,
+#empty .ico {
+  width: 27px;
+  height: 27px;
+  margin: 0 auto 10px;
+  color: var(--teal);
+  display: block;
+}
+.alert,
+#comment {
+  padding: 10px 18px;
+  background: #fff8e5;
+  color: #806021;
+  line-height: 1.65;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#comment {
+  justify-content: flex-start;
+  text-align: left;
+  max-height: 100px;
+  overflow: auto;
+}
+footer {
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  padding: 14px 2px 24px;
+}
+#saveState {
+  white-space: nowrap;
+}
+dialog {
+  color: var(--ink);
+  padding: 0;
+  max-width: min(94vw, 620px);
+  width: 620px;
+  max-height: 90vh;
+  box-shadow: 0 18px 75px #0b20352b;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog::backdrop {
+  background: #15293d5e;
+  backdrop-filter: blur(2px);
+}
+.dialogHead,
+.actions {
+  padding: 16px 23px;
+  gap: 10px;
+}
+.dialogHead {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.dialogHead h2 {
+  font-size: 17px;
+}
+.actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+}
+.content {
+  padding: 20px 23px;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.content p {
+  color: var(--muted);
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+}
+.content textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.7;
+  border: 1px solid #d3dce3;
+  border-radius: 7px;
+  padding: 10px;
+  margin: 6px 0 12px;
+}
+.content code {
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f0f4f6;
+  border-radius: 3px;
+  padding: 2px 4px;
+}
+.content label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.row {
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.row small {
+  color: var(--muted);
+  flex-basis: 100%;
+}
+#toast {
+  position: fixed;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #172a37;
+  color: white;
+  padding: 10px 19px;
+  border-radius: 9px;
+  box-shadow: 0 5px 20px #07222826;
+  font-size: 13px;
+  max-width: 92vw;
+}
+@media (max-width: 1120px) {
+  .wrap {
+    width: 95%;
+  }
+  #bars,
+  .stat .hint {
+    display: none;
+  }
+  .metric {
+    padding: 0 18px;
+  }
+  .summary {
+    grid-template-columns: 0.85fr 1fr 1.15fr 1fr;
+  }
+  .fileTop {
+    gap: 6px;
+    padding: 13px;
+  }
+  .top {
+    gap: 12px;
+  }
+}
+@media (max-width: 840px) {
+  .project .branch,
+  .private,
+  .time,
+  .fileTop #copyPath {
+    display: none;
+  }
+  .summary {
+    padding: 14px 0;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 20px;
+  }
+  .metric:nth-child(3) {
+    border: 0;
+  }
+  .studio {
+    grid-template-columns: 245px minmax(0, 1fr);
+  }
+  .item {
+    padding: 10px;
+    gap: 7px;
+  }
+  .fileTop {
+    flex-wrap: wrap;
+  }
+  #filepath {
+    flex: 1;
+    min-width: 65%;
+  }
+  .fileTop .push {
+    flex-basis: 100%;
+    height: 0;
+  }
+  .stat .hint {
+    display: inline;
+  }
+  .intro {
+    gap: 14px;
+  }
+  footer {
+    flex-wrap: wrap;
+  }
+  .fileSub {
+    gap: 8px;
+    padding: 9px 12px;
+  }
+  .fileTop .ico {
+    width: 14px;
+  }
+  .asset {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .wrap {
+    width: 93%;
+  }
+  .top {
+    height: 56px;
+    gap: 9px;
+  }
+  .brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .brand svg {
+    width: 28px;
+  }
+  .project {
+    display: none;
+  }
+  .top .primary {
+    padding: 0 10px;
+    height: 33px;
+    font-size: 12px;
+  }
+  .intro {
+    display: block;
+    padding: 17px 0 12px;
+  }
+  h1 {
+    font-size: 22px;
+  }
+  .compare {
+    padding: 0;
+    border: 0;
+    margin-top: 6px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  #base {
+    max-width: 56vw;
+  }
+  .summary {
+    margin-bottom: 13px;
+    row-gap: 16px;
+  }
+  .stat {
+    margin-top: 5px;
+    gap: 6px;
+    height: 25px;
+  }
+  .stat strong,
+  .stat .plus,
+  .stat .minus {
+    font-size: 20px;
+  }
+  .label {
+    font-size: 12px;
+  }
+  .metric {
+    padding: 0 12px;
+  }
+  .stat .hint,
+  .ring,
+  #qualifier {
+    display: none;
+  }
+  .good,
+  .bad,
+  .unknown {
+    font-size: 12px;
+    gap: 4px;
+  }
+  #testval {
+    gap: 9px;
+  }
+  .studio {
+    display: flex;
+    flex-direction: column;
+  }
+  .sideHeading {
+    padding: 13px;
+  }
+  .search {
+    margin: 0 12px 8px;
+  }
+  #list {
+    max-height: 170px;
+    flex: auto;
+  }
+  .item {
+    padding: 7px 12px;
+  }
+  .sideBottom {
+    display: none;
+  }
+  aside {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .fileTop .push {
+    display: none;
+  }
+  #filepath {
+    min-width: 82%;
+    font-size: 13px;
+  }
+  .fileSub {
+    padding: 9px;
+    gap: 6px;
+  }
+  .steps {
+    padding-left: 4px;
+  }
+  .no {
+    width: 32px;
+    min-width: 32px;
+    padding-right: 5px;
+  }
+  .sign {
+    width: 20px;
+    min-width: 20px;
+  }
+  .code {
+    font-size: 12px;
+    line-height: 23px;
+  }
+  .pair .no {
+    width: 25px;
+    font-size: 10px;
+    padding: 0 4px;
+  }
+  .pair .sign {
+    width: 14px;
+  }
+  .pair .txt {
+    font-size: 11px;
+  }
+  .dialogHead,
+  .actions,
+  .content {
+    padding: 12px 14px;
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+  .actions .basic,
+  .actions .primary {
+    padding: 0 9px;
+  }
+  .actions button {
+    font-size: 12px;
+  }
+  #diff {
+    max-height: 60vh;
+  }
+  footer {
+    gap: 6px;
+  }
+  .ring {
+    width: 37px;
+    height: 37px;
+  }
+}
+
+@media (min-width: 1121px) and (max-width: 1300px) {
+  #bars {
+    gap: 2px;
+  }
+  #bars span {
+    width: 4px;
+  }
+  .metric {
+    padding: 0 18px;
+  }
+}
+.stat {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 30px;
+  row-gap: 4px;
+}
+.stat .hint {
+  white-space: normal;
+}
+#testval {
+  row-gap: 5px;
+}
+#fileStats {
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  #testval .ico {
+    display: none;
+  }
+  .stat {
+    min-height: 25px;
+  }
+}
+/* Acceptance workspace */
+.wrap {
+  max-width: 1280px;
+}
+.brand em {
+  font-style: normal;
+  letter-spacing: -0.7px;
+  color: #087961;
+  font-weight: 500;
+  margin-left: -5px;
+}
+#projectTitle {
+  overflow-wrap: anywhere;
+}
+.intro {
+  padding: 27px 0 16px;
+}
+#nav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid #dbe2e7;
+}
+#nav button {
+  height: 43px;
+  font-size: 13.5px;
+  color: #5a6d7d;
+  border-bottom: 2px solid transparent;
+}
+#nav button.active {
+  color: #00745b;
+  border-color: var(--teal);
+  font-weight: 650;
+}
+#nav button:hover {
+  color: var(--teal);
+}
+#nav span[id] {
+  display: inline-flex;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  background: #e8edf1;
+}
+#nav .active span[id] {
+  background: #d8efe7;
+}
+#nav #startNew {
+  color: #08765d;
+}
+.score,
+.cases,
+#inspector,
+.blankPlan {
+  border: 1px solid #dce4e8;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 1px 3px #16354405;
+}
+.score {
+  padding: 19px 24px 21px;
+}
+.scoreTop,
+.workControls,
+.inspectionTitle,
+.attachments,
+.judge,
+.switches,
+.proof div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.scoreTop b {
+  font: 600 14px var(--mono);
+  color: var(--teal);
+}
+.keyDot {
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #52626e;
+}
+.keyDot:before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b7cad9;
+}
+.issueDot:before {
+  background: #e88958;
+}
+.doneDot:before {
+  background: #149773;
+}
+.rail {
+  margin-top: 14px;
+  height: 7px;
+  border-radius: 8px;
+  background: #e5ecf1;
+  display: flex;
+  overflow: hidden;
+}
+.rail i:first-child {
+  background: #139875;
+}
+.rail i:last-child {
+  background: #ea9162;
+}
+.workControls {
+  margin: 18px 0 13px;
+}
+.switches {
+  gap: 4px;
+}
+.switches button {
+  padding: 7px 14px;
+  font-size: 13px;
+  color: #596978;
+  border-radius: 7px;
+}
+.switches button:hover {
+  background: #e6edf1;
+}
+.switches button.active {
+  background: #203b49;
+  color: white;
+}
+.boardGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.cases {
+  overflow: auto;
+  max-height: max(515px, 62vh);
+}
+.criterion {
+  display: flex;
+  align-items: center;
+  white-space: normal;
+  justify-content: flex-start;
+  gap: 15px;
+  width: 100%;
+  padding: 21px 19px;
+  border-left: 3px solid transparent;
+  min-height: 98px;
+  text-align: left;
+}
+.criterion + .criterion {
+  border-top: 1px solid #e5eaf0;
+}
+.criterion:hover {
+  background: #f5f9fa;
+}
+.criterion.current {
+  border-left-color: var(--teal);
+  background: #ebf8f3;
+}
+.badgeIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #4f7292;
+  background: #eaf1f9;
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+}
+.current .badgeIcon {
+  background: white;
+  color: #09886b;
+}
+.badgeIcon .ico {
+  width: 19px;
+  height: 19px;
+}
+.criterion .badgeIcon.attention {
+  background: #fff1ea;
+  color: #cc5c33;
+}
+.criterion .badgeIcon.checked {
+  background: #def6eb;
+  color: var(--teal);
+}
+.nameGroup {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.nameGroup small,
+.caseId {
+  font-size: 12px;
+  font-weight: 550;
+  color: #607687;
+}
+.nameGroup b {
+  margin-top: 6px;
+  display: block;
+  font-size: 15px;
+  font-weight: 570;
+}
+.pill {
+  padding: 4px 9px;
+  white-space: nowrap;
+  color: #46658c;
+  background: #edf3fb;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.pill.manual {
+  color: #655887;
+  background: #f0eef9;
+}
+.pill.rework,
+.pill.failed,
+.pill.stale,
+.pill.missing {
+  background: #fff0e7;
+  color: #aa461e;
+}
+.pill.accepted {
+  color: #056b54;
+  background: #d5f2e7;
+}
+#inspector {
+  padding: 23px 25px;
+  scroll-margin-top: 12px;
+}
+.inspectionTitle {
+  justify-content: space-between;
+}
+#inspector h2 {
+  font-size: 19px;
+  letter-spacing: 0.2px;
+  margin: 7px 0 16px;
+  overflow-wrap: anywhere;
+}
+.proof {
+  background: #eff6fa;
+  padding: 13px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: #325c79;
+  overflow-wrap: anywhere;
+}
+.proof div {
+  gap: 8px;
+}
+.proof b {
+  font-weight: 580;
+}
+.proof p {
+  font-size: 12px;
+  margin: 5px 0 0 25px;
+}
+.proof.danger {
+  color: #a6491e;
+  background: #fff3ec;
+}
+#inspector label {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 17px 0 7px;
+  display: block;
+}
+#inspector small {
+  color: #6d7b88;
+  font-weight: 400;
+  font-size: 12px;
+  margin-left: 5px;
+}
+#inspector textarea {
+  width: 100%;
+  font: 13px/1.6 var(--sans);
+  display: block;
+  border-radius: 8px;
+  border: 1px solid #d9e2e7;
+  resize: vertical;
+  padding: 10px 12px;
+}
+.linkBtn {
+  font-size: 13px;
+  color: var(--teal);
+  gap: 5px;
+}
+.linkBtn:hover {
+  text-decoration: underline;
+}
+.attachments {
+  margin: 9px 0;
+  gap: 7px;
+}
+#imageHere img,
+.previewPhoto {
+  max-width: 100%;
+  max-height: 320px;
+  display: block;
+  border-radius: 8px;
+}
+.observedText {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.judge {
+  margin-top: 21px;
+  gap: 9px;
+}
+.judge #resetVote {
+  color: #536472;
+}
+.blankPlan {
+  text-align: center;
+  padding: 50px 16px;
+}
+.blankPlan p {
+  color: #607180;
+  line-height: 2;
+  margin: 14px auto;
+  max-width: 490px;
+}
+@media (max-width: 970px) {
+  .private,
+  .branch,
+  #generated {
+    display: none;
+  }
+  .criterion {
+    padding: 17px 12px;
+    gap: 9px;
+  }
+  .nameGroup b {
+    font-size: 14px;
+  }
+  #inspector {
+    padding: 18px;
+  }
+  .boardGrid {
+    gap: 12px;
+  }
+  .wrap {
+    width: 95%;
+  }
+  .brand {
+    white-space: nowrap;
+  }
+  #nav {
+    gap: 18px;
+  }
+}
+@media (max-width: 760px) {
+  .wrap {
+    width: 93%;
+  }
+  .top {
+    gap: 7px;
+  }
+  .brand em,
+  .project,
+  #nav .ico,
+  #handoff .ico,
+  #share .ico,
+  #compare {
+    display: none;
+  }
+  #nav {
+    gap: 13px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    margin-bottom: 12px;
+  }
+  #nav button {
+    font-size: 12px;
+    gap: 3px;
+    height: 35px;
+  }
+  #nav span[id] {
+    padding: 1px 4px;
+  }
+  .headline {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .boardGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .score {
+    padding: 14px;
+  }
+  .scoreTop {
+    gap: 8px;
+  }
+  .scoreTop h2 {
+    font-size: 13px;
+  }
+  .scoreTop b {
+    font-size: 12px;
+  }
+  .keyDot {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .keyDot:before {
+    width: 6px;
+    height: 6px;
+  }
+  .criterion {
+    min-height: 74px;
+    padding: 13px;
+    gap: 10px;
+  }
+  .cases {
+    max-height: 340px;
+  }
+  .switches {
+    gap: 2px;
+  }
+  .switches button {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .workControls {
+    margin: 14px 0 10px;
+    gap: 2px;
+  }
+  .workControls .basic {
+    padding: 0 8px;
+    font-size: 12px;
+    height: 31px;
+  }
+  .nameGroup b {
+    margin-top: 3px;
+  }
+  #inspector h2 {
+    font-size: 17px;
+  }
+  .top .basic,
+  .top .primary {
+    font-size: 12px;
+    gap: 4px;
+    height: 32px;
+    padding: 0 9px;
+  }
+  .top .iconBtn {
+    width: 24px;
+  }
+  .intro {
+    padding: 16px 0 9px;
+  }
+  .boardGrid {
+    gap: 14px;
+  }
+}
+@media (max-width: 440px) {
+  #nav {
+    gap: 10px;
+    row-gap: 0;
+  }
+  #nav #startNew {
+    font-size: 12px;
+  }
+  #nav span[id] {
+    display: none;
+  }
+  .scoreTop {
+    gap: 7px;
+  }
+  .scoreTop h2 {
+    font-size: 12px;
+  }
+  .scoreTop b {
+    font-size: 11px;
+  }
+  .scoreTop .pendingDot,
+  .workControls .ico {
+    display: none;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .brand svg {
+    width: 26px;
+  }
+  #inspector {
+    padding: 15px;
+  }
+  .badgeIcon {
+    width: 29px;
+    height: 30px;
+  }
+  .criterion {
+    padding: 12px 9px;
+  }
+  .pill {
+    padding: 4px 6px;
+  }
+  .judge .basic,
+  .judge .primary {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 355px) {
+  #help {
+    display: none;
+  }
+  .top {
+    gap: 4px;
+  }
+  .switches button {
+    padding: 6px;
+  }
+  .brand svg {
+    width: 22px;
+  }
+}
+</style>
+<style id="clientStyle" media="not all">* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    15px/1.7 "Segoe UI",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  color: #192e39;
+  background: #f2f6f7;
+  max-width: 820px;
+  padding: 0 20px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+header,
+.bar,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+  padding: 26px 0 12px;
+  border-bottom: 1px solid #c7d6db;
+}
+strong,
+small {
+  color: #06795e;
+  font-weight: 700;
+}
+span,
+.notice {
+  font-size: 13px;
+  color: #607384;
+}
+h1 {
+  font-size: 27px;
+  margin: 30px 0 6px;
+}
+p {
+  color: #405663;
+  margin: 8px 0 18px;
+  white-space: pre-wrap;
+}
+.bar {
+  position: sticky;
+  top: 0;
+  padding: 12px 2px;
+  background: #f2f6f7;
+}
+.bar b {
+  flex: 1;
+  font-size: 14px;
+  min-width: 235px;
+}
+article {
+  margin-bottom: 17px;
+  padding: 22px;
+  border: 1px solid #d9e3e5;
+  background: white;
+  border-radius: 15px;
+  break-inside: avoid;
+}
+h2 {
+  font-size: 18px;
+  margin: 6px 0;
+}
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+  border-radius: 7px;
+  border: 1px solid #c9d6da;
+  background: white;
+}
+button {
+  padding: 6px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+button[aria-pressed="true"],
+.primary {
+  color: white;
+  background: #087b63;
+  border-color: #087b63;
+}
+button.rework[aria-pressed="true"] {
+  background: #bd4a30;
+  border-color: #bd4a30;
+}
+button.pending[aria-pressed="true"] {
+  background: #e1e9ec;
+  color: #263f4a;
+  border-color: #dce4e7;
+}
+.warning,
+#alert {
+  color: #b13d22;
+}
+.proof {
+  padding: 9px 12px;
+  background: #f2f6f8;
+  border-radius: 6px;
+  font-size: 13px;
+}
+img {
+  width: 100%;
+  border: 1px solid #dfe9eb;
+  border-radius: 10px;
+}
+label {
+  font-size: 13px;
+  font-weight: 600;
+}
+textarea {
+  display: block;
+  resize: vertical;
+  margin: 5px 0 12px;
+  width: 100%;
+  padding: 9px;
+  font-weight: 400;
+  font-size: 15px;
+}
+@media print {
+  .bar {
+    position: static;
+  }
+  button:not([aria-pressed="true"]) {
+    display: none;
+  }
+  body {
+    background: white;
+  }
+  textarea {
+    field-sizing: content;
+  }
+  article {
+    padding: 12px;
+  }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#087d65"/><path fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="M17 7.4 8.5 12.5v10L17 28l9-5.5v-10L17 7.4ZM10 13.5l9.8.1L25 22M17.2 27l4.3-8M20 9l-6.6 11.7H24M9 18.5l5.3 7.5"/><circle cx="17.5" cy="17.6" r="3" fill="#087d65"/></svg>Done<em>Ack</em></div>
+  <div class="project"><span data-i="folder"></span><b id="repo"></b><span class="branch"><span data-i="branch"></span><span id="branch"></span></span></div>
+  <span class="push"></span>
+  <span class="private"><span data-i="lock"></span>仅本地</span>
+  <button class="iconBtn" id="help" title="使用帮助和快捷键" aria-label="使用帮助和快捷键"><span data-i="help"></span></button>
+  <button class="basic" id="handoff"><span data-i="files"></span>交接单</button>
+  <button class="primary" id="share"><span data-i="send"></span>导出验收页</button>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div class="headline"><h1 id="projectTitle">交付验收</h1><span id="demo" hidden>示例项目</span></div>
+    <div class="compare" id="compare"><span data-i="commit"></span><span id="base"></span><span data-i="arrow"></span>当前工作区</div>
+    <div class="time" id="generated"><span data-i="clock"></span><span id="stamp"></span></div>
+  </div>
+  <nav id="nav" aria-label="报告视图">
+    <button id="boardTab" class="active"><span data-i="checkCircle"></span>验收清单 <span id="nCriteria"></span></button>
+    <button id="diffTab"><span data-i="code"></span>代码变更 <span id="nChanges"></span></button>
+    <button id="logTab"><span data-i="flask"></span>执行记录 <span id="nLogs"></span></button>
+    <span class="push"></span>
+    <button id="startNew">＋ 新建验收</button>
+  </nav>
+  <section id="board"></section>
+  <div id="developer" hidden>
+  <section class="summary" aria-label="工作区概要">
+    <div class="metric"><div class="label"><span data-i="files"></span>变更文件</div><div class="stat"><strong id="count"></strong><span class="hint" id="breakdown"></span></div></div>
+    <div class="metric"><div class="label"><span data-i="code"></span>代码行变化</div><div class="stat"><strong class="plus" id="add"></strong><strong class="minus" id="del"></strong><div id="bars" title="可比较文本的增删占比"></div></div></div>
+    <button class="metric" id="evidence"><span class="label"><span data-i="flask"></span>命令执行<span class="open" data-i="right"></span></span><span class="stat" id="testval"></span></button>
+    <div class="metric progress"><div><div class="label"><span data-i="checkCircle"></span>审查进度</div><div class="stat"><strong id="done"></strong><span id="outof"></span></div></div><svg viewBox="0 0 46 46" class="ring"><circle cx="23" cy="23" r="19"/><circle id="arc" cx="23" cy="23" r="19" pathLength="100" stroke-dasharray="0 100"/><text x="23" y="26" text-anchor="middle" id="percent">0%</text></svg></div>
+  </section>
+  <section class="studio">
+    <aside>
+      <div class="sideHeading"><h2>文件列表</h2><span id="filtered"></span><span class="push"></span><select aria-label="筛选文件" id="filter">
+        <option value="all">全部文件</option><option value="todo">待审查</option><option value="done">已审查</option><option value="test">测试文件</option><option value="notes">有批注</option><option value="A">新增</option><option value="M">修改</option><option value="D">删除</option></select>
+      </div>
+      <label class="search"><span data-i="search"></span><input type="search" id="find" autocomplete="off" placeholder="搜索文件或路径" aria-label="搜索文件或路径"><kbd>/</kbd></label>
+      <div id="list"></div>
+      <div class="sideBottom"><button id="next" class="quiet">下一个待审文件<span data-i="arrow"></span></button></div>
+    </aside>
+    <article>
+      <div id="target">
+        <div class="fileTop"><span id="kind"></span><div id="filepath"></div><button class="iconBtn" id="copyPath" title="复制文件路径" aria-label="复制文件路径"><span data-i="copy"></span></button>
+          <span class="push"></span>
+          <button id="note" class="basic"><span data-i="note"></span><span id="noteLabel">批注</span></button>
+          <button id="review" class="approve"><span data-i="check"></span><span id="reviewLabel">标为已审</span></button>
+        </div>
+        <div class="fileSub"><div class="tabs"><button id="unified"><span data-i="unified"></span>统一</button><button id="split"><span data-i="split"></span>并排</button></div><span id="qualifier"></span><span class="push"></span><span id="fileStats"></span><div class="steps"><button class="iconBtn" id="prevFile" title="上一文件 (K)" aria-label="上一文件"><span data-i="up"></span></button><button class="iconBtn" id="nextFile" title="下一文件 (J)" aria-label="下一文件"><span data-i="down"></span></button></div></div>
+        <button id="comment" hidden></button>
+        <div id="diff" tabindex="0" aria-label="代码差异"></div>
+      </div>
+      <div id="empty" hidden></div>
+    </article>
+  </section>
+  </div>
+  <footer><span id="limitations"></span><span id="saveState">进度与批注仅保存在此浏览器</span></footer>
+</main>
+<input type="file" hidden id="draftFile" accept=".json,application/json">
+<input type="file" hidden id="receive" accept=".json,application/json">
+<dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="application/json" id="report">{"project":"cedar-shop","branch":"feat/coupon-limit","base":"\u4f18\u60e0\u5238\u6539\u9020\u524d","detail":"\u6f14\u793a\u5feb\u7167","head":"6a34d12b","time":"2026-12-19T12:00:00+09:00","files":[{"path":"checkout/coupons.py","status":"M","test":false,"plus":8,"minus":3,"rows":[["h",0,0,"@@ -6,15 +6,20 @@"],[" ",6,6,"class Coupon:"],[" ",7,7,"    code: str"],[" ",8,8,"    percent: int"],["+",0,9,"    minimum: int = 0"],["+",0,10,"    max_discount: int | None = None"],[" ",9,11,""],[" ",10,12,""],[" ",11,13,"def coupon_discount(subtotal: int, coupon: Coupon) -\u003e int:"],["-",12,0,"    \"\"\"\u8ba1\u7b97\u4f18\u60e0\u91d1\u989d\u3002\"\"\""],["-",13,0,"    if subtotal \u003c= 0:"],["+",0,14,"    \"\"\"\u8fbe\u5230\u8d77\u7528\u95e8\u69db\u540e\uff0c\u6309\u4f18\u60e0\u5238\u4e0a\u9650\u8ba1\u7b97\u62b5\u6263\u91d1\u989d\u3002\"\"\""],["+",0,15,"    if subtotal \u003c coupon.minimum or subtotal \u003c= 0:"],[" ",14,16,"        return 0"],[" ",15,17,""],[" ",16,18,"    discount = subtotal * coupon.percent // 100"],["-",17,0,"    return discount"],["+",0,19,"    if coupon.max_discount is not None:"],["+",0,20,"        discount = min(discount, coupon.max_discount)"],["+",0,21,""],["+",0,22,"    return min(discount, subtotal)"],[" ",18,23,""],[" ",19,24,""],[" ",20,25,"def total_due(subtotal: int, coupon: Coupon) -\u003e int:"]],"reason":"","mode":"","partial":false},{"path":"checkout/orders.py","status":"M","test":false,"plus":5,"minus":2,"rows":[["h",0,0,"@@ -1,6 +1,9 @@"],[" ",1,1,"from .coupons import total_due"],[" ",2,2,""],[" ",3,3,""],["-",4,0,"def order_total(items, coupon):"],["+",0,4,"def order_total(items, coupon, shipping=0):"],["+",0,5,"    \"\"\"\u8fd0\u8d39\u5355\u72ec\u7ed3\u7b97\uff0c\u4e0d\u53c2\u4e0e\u4f18\u60e0\u3002\"\"\""],[" ",5,6,"    amount = sum(items)"],["-",6,0,"    return total_due(amount, coupon)"],["+",0,7,"    if not coupon:"],["+",0,8,"        return amount + shipping"],["+",0,9,"    return total_due(amount, coupon) + shipping"]],"reason":"","mode":"","partial":false},{"path":"config/defaults.json","status":"M","test":false,"plus":3,"minus":1,"rows":[["h",0,0,"@@ -1,4 +1,6 @@"],[" ",1,1,"{"],[" ",2,2,"  \"currency\": \"CNY\","],["-",3,0,"  \"discount\": 10"],["+",0,3,"  \"discount\": 15,"],["+",0,4,"  \"minimum\": 15000,"],["+",0,5,"  \"max_discount\": 3000"],[" ",4,6,"}"]],"reason":"","mode":"","partial":false},{"path":"docs/coupons.md","status":"M","test":false,"plus":6,"minus":1,"rows":[["h",0,0,"@@ -1,3 +1,8 @@"],[" ",1,1,"# \u4f18\u60e0\u5238"],[" ",2,2,""],["-",3,0,"\u8ba2\u5355\u6309\u6574\u5355\u6bd4\u4f8b\u62b5\u6263\u3002"],["+",0,3,"\u8ba2\u5355\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u8fd0\u8d39\u4e0d\u8ba1\u5165\u95e8\u69db\u3002"],["+",0,4,"\u5355\u5f20\u5238\u6700\u591a\u51cf\u514d 30 \u5143\u3002"],["+",0,5,""],["+",0,6,"## \u6ce8\u610f"],["+",0,7,""],["+",0,8,"\u9000\u6b3e\u6309\u5b9e\u9645\u652f\u4ed8\u91d1\u989d\u8ba1\u7b97\u3002"]],"reason":"","mode":"","partial":false},{"path":"legacy/discount.py","status":"D","test":false,"plus":0,"minus":2,"rows":[["h",0,0,"@@ -1,2 +0,0 @@"],["-",1,0,"def discount(price, rate):"],["-",2,0,"    return price * rate // 100"]],"reason":"","mode":"","partial":false},{"path":"tests/test_coupons.py","status":"A","test":true,"plus":17,"minus":0,"rows":[["h",0,0,"@@ -0,0 +1,17 @@"],["+",0,1,"from unittest import TestCase"],["+",0,2,"from checkout.coupons import Coupon, coupon_discount"],["+",0,3,""],["+",0,4,""],["+",0,5,"class TestCoupon(TestCase):"],["+",0,6,"    def test_cap(self):"],["+",0,7,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,8,"        self.assertEqual(coupon_discount(50000, coupon), 3000)"],["+",0,9,""],["+",0,10,"    def test_threshold(self):"],["+",0,11,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,12,"        self.assertEqual(coupon_discount(14999, coupon), 0)"],["+",0,13,"        self.assertEqual(coupon_discount(15000, coupon), 2250)"],["+",0,14,""],["+",0,15,"    def test_negative_rate(self):"],["+",0,16,"        coupon = Coupon(\"INVALID\", -10)"],["+",0,17,"        self.assertEqual(coupon_discount(10000, coupon), 0)"]],"reason":"","mode":"","partial":false}],"checks":[{"time":"2026-12-19T11:53:00+09:00","end":"2026-12-19T11:53:00+09:00","name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"state":"current","criterion":"AC-03","id":"demo-3","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:52:00+09:00","end":"2026-12-19T11:52:00+09:00","name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"state":"current","criterion":"AC-02","id":"demo-2","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:51:00+09:00","end":"2026-12-19T11:51:00+09:00","name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"state":"current","criterion":"AC-01","id":"demo-1","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0}],"id":"demo-0.1","demo":true,"title":"\u4f18\u60e0\u5238\u7ed3\u7b97 \u00b7 \u4ea4\u4ed8\u9a8c\u6536","criteria":[{"id":"AC-01","kind":"unittest","title":"\u5355\u5f20\u4f18\u60e0\u5238\u6700\u591a\u62b5\u6263 30 \u5143","result":{"name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"time":"2026-12-19T11:51:00+09:00","ran":1,"skipped":0,"id":"demo-1"},"status":"ready"},{"id":"AC-02","kind":"unittest","title":"\u5546\u54c1\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u5dee 1 \u5206\u4e0d\u53ef\u7528","result":{"name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"time":"2026-12-19T11:52:00+09:00","ran":1,"skipped":0,"id":"demo-2"},"status":"ready"},{"id":"AC-03","kind":"unittest","title":"\u8d1f\u6298\u6263\u7387\u4e0d\u5e94\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0","result":{"name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"time":"2026-12-19T11:53:00+09:00","ran":1,"skipped":0,"id":"demo-3"},"status":"failed"},{"id":"AC-04","kind":"manual","title":"\u7ed3\u7b97\u9875\u5206\u522b\u5c55\u793a\u5546\u54c1\u91d1\u989d\u3001\u8fd0\u8d39\u548c\u4f18\u60e0\u91d1\u989d","status":"manual"}],"revision":"DEMO-010"}</script>
+<script>"use strict";
+const $ = (id) => document.getElementById(id);
+const data = JSON.parse($("report").textContent),
+  files = data.files;
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const paths = {
+  folder:
+    "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18",
+  branch:
+    "M6 3v12m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 9q0 9-9 9",
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2",
+  help: "M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20ZM9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3v.2",
+  send: "M14 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M10 14 21 3m-7 0h7v7",
+  commit: "M2 12h5m10 0h5m-5 0a5 5 0 1 0-10 0 5 5 0 0 0 10 0",
+  arrow: "M4 12h16m-7-7 7 7-7 7",
+  clock: "M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20ZM12 6v6l4 2",
+  files: "M8 3h9l4 4v10H8zM16 3v5h5M4 7H3v14h13v-1",
+  code: "M7 6l-5 6 5 6m10-12 5 6-5 6M14 4l-4 16",
+  flask: "M9 3h6m-5 0v7L4 20q-.5 1 1 1h14q1.5 0 1-1l-6-10V3M8 14h8",
+  right: "m9 6 6 6-6 6",
+  up: "m6 15 6-6 6 6",
+  down: "m6 9 6 6 6-6",
+  checkCircle: "M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20ZM7 12l3 3 7-7",
+  fail: "M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20ZM8.5 8.5l7 7m0-7-7 7",
+  search: "M10 18a8 8 0 1 0 0-16 8 8 0 1 0 0 16Zm6-2 5 5",
+  copy: "M8 8h13v13H8zM4 16H3V3h13v1",
+  note: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Zm3 5h8m-8 4h5",
+  check: "m5 12 5 5L20 7",
+  unified: "M3 4h18v16H3zM3 12h18",
+  split: "M3 4h18v16H3ZM12 4v16",
+  x: "M6 6l12 12M6 18 18 6",
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+};
+const icon = (k) =>
+  '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+  paths[k] +
+  '"/></svg>';
+document
+  .querySelectorAll("[data-i]")
+  .forEach((n) => (n.innerHTML = icon(n.dataset.i)));
+const text = (id, value) => ($(id).textContent = value);
+const key = "doneack.review." + data.id + "." + data.revision;
+let state = {
+    done: [],
+    notes: {},
+    mode: "unified",
+    goal: "",
+    next: "",
+    annotations: {},
+    extra: [],
+    draftTitle: "",
+  },
+  selected = 0,
+  visible = [],
+  timer;
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (saved && Array.isArray(saved.done) && saved.notes)
+    Object.assign(state, saved);
+} catch {}
+const save = () => {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    text("saveState", "浏览器存储已满或不可用，请在关闭前导出验收页。");
+    toast("本次更改仅在当前页面有效，请及时导出。");
+  }
+};
+function toast(msg) {
+  text("toast", msg);
+  $("toast").hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => ($("toast").hidden = true), 2200);
+}
+const checked = (i) => state.done.includes(i);
+const stats = (f) =>
+  '<span class="nums"><span class="plus">+' +
+  f.plus +
+  '</span><span class="minus">−' +
+  f.minus +
+  "</span></span>";
+const labels = { M: "修改", A: "新增", D: "删除" };
+const kind = (f) =>
+  '<span class="kind ' +
+  f.status +
+  '" title="' +
+  labels[f.status] +
+  '">' +
+  f.status +
+  "</span>";
+const when = (s) => s.slice(0, 19).replace("T", " ");
+const total = (k) => files.reduce((n, f) => n + f[k], 0),
+  plus = total("plus"),
+  minus = total("minus");
+const currents = data.checks.filter((c) => c.state === "current");
+const success = currents.filter((c) => c.code === 0).length,
+  fail = currents.length - success;
+const counts = ["M", "A", "D"]
+  .map((c) => [c, files.filter((f) => f.status === c).length])
+  .filter((p) => p[1]);
+const tests = files.filter((f) => f.test).length;
+const unshown = files.filter((f) => f.reason || f.partial).length;
+text("repo", data.project);
+text("branch", data.branch);
+document.title = data.project + " · DoneAck";
+text("base", data.base);
+$("base").title = data.detail;
+text("stamp", "生成于 " + when(data.time));
+$("demo").hidden = !data.demo;
+text("count", files.length);
+text("breakdown", counts.map(([k, n]) => n + " " + labels[k]).join(" · "));
+text("add", "+" + plus);
+text("del", "−" + minus);
+text("outof", "/ " + files.length);
+let green = plus
+  ? Math.max(
+      1,
+      Math.min(minus ? 9 : 10, Math.round((10 * plus) / (plus + minus))),
+    )
+  : 0;
+$("bars").innerHTML = Array.from(
+  { length: 10 },
+  (_, i) =>
+    '<span style="background:' +
+    (i < green ? "#35b584" : minus ? "#ed8693" : "#e7edef") +
+    '"></span>',
+).join("");
+$("testval").innerHTML =
+  (success
+    ? '<span class="good">' + icon("checkCircle") + success + " 成功</span>"
+    : "") +
+  (fail ? '<span class="bad">' + icon("fail") + fail + " 失败</span>" : "") +
+  (!currents.length
+    ? '<span class="unknown">' +
+      (data.checks.length ? "无匹配记录" : "尚无记录") +
+      "</span>"
+    : "");
+text(
+  "limitations",
+  "仅统计可比较文本 · " +
+    tests +
+    " 个测试文件变动" +
+    (unshown ? " · " + unshown + " 个文件未完整展开" : "") +
+    " · 不含子模块内部变更",
+);
+function progress() {
+  const n = state.done.length,
+    pct = files.length ? Math.round((100 * n) / files.length) : 0;
+  text("done", n);
+  text("percent", pct + "%");
+  $("arc").setAttribute("stroke-dasharray", pct + " 100");
+  $("arc").style.visibility = n ? "visible" : "hidden";
+}
+function renderList() {
+  const q = $("find").value.toLowerCase().trim(),
+    t = $("filter").value;
+  visible = files
+    .map((_, i) => i)
+    .filter((i) => {
+      const f = files[i];
+      return (
+        f.path.toLowerCase().includes(q) &&
+        (t === "all" ||
+          t === f.status ||
+          (t === "test" && f.test) ||
+          (t === "todo" && !checked(i)) ||
+          (t === "done" && checked(i)) ||
+          (t === "notes" && state.notes[i]))
+      );
+    });
+  if (!visible.includes(selected)) selected = visible[0] ?? -1;
+  text("filtered", visible.length);
+  $("list").innerHTML =
+    visible
+      .map((i) => {
+        const f = files[i],
+          ix = f.path.lastIndexOf("/");
+        return (
+          '<button class="item' +
+          (selected === i ? " selected" : "") +
+          '" data-n="' +
+          i +
+          '" aria-pressed="' +
+          (selected === i) +
+          '" title="' +
+          esc(f.path) +
+          '">' +
+          (checked(i)
+            ? '<span class="good" title="已审查">' +
+              icon("checkCircle") +
+              "</span>"
+            : kind(f)) +
+          '<span class="fname"><b>' +
+          esc(f.path.slice(ix + 1)) +
+          (state.notes[i] ? icon("note") : "") +
+          "</b><small>" +
+          esc(ix === -1 ? "根目录" : f.path.slice(0, ix)) +
+          "</small></span>" +
+          (f.reason ? '<span class="hint">—</span>' : stats(f)) +
+          "</button>"
+        );
+      })
+      .join("") ||
+    '<div class="blank">' +
+      (files.length ? "无匹配文件" : "没有变动文件") +
+      "</div>";
+  $("next").disabled = !files.some((_, i) => !checked(i));
+  progress();
+}
+const words = new Set(
+  "const let var function class new this super extends public private static type def from import return if elif else for while await async try catch except finally throw raise true false null undefined None True False in is and or not export default interface implements enum break continue match case assert pass package void string number boolean int float str bool as with of yield".split(
+    " ",
+  ),
+);
+function syntax(s) {
+  // Highlighting is cosmetic, each token is escaped before entering markup.
+  const tokens =
+    /\/\/.*|#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b[A-Za-z_$][\w$]*\b|\b\d+(?:\.\d+)?\b/g;
+  let out = "",
+    last = 0;
+  for (const m of s.matchAll(tokens)) {
+    const token = m[0];
+    const cls = /^[/#]/.test(token)
+      ? "com"
+      : /^["']/.test(token)
+        ? "str"
+        : /^\d/.test(token)
+          ? "num"
+          : words.has(token)
+            ? "kw"
+            : s[m.index + token.length] === "("
+              ? "fn"
+              : "";
+    out +=
+      esc(s.slice(last, m.index)) +
+      (cls
+        ? '<span class="' + cls + '">' + esc(token) + "</span>"
+        : esc(token));
+    last = m.index + token.length;
+  }
+  return out + esc(s.slice(last));
+}
+const rowClass = (type) =>
+  type === "+"
+    ? "ins"
+    : type === "-"
+      ? "rem"
+      : type === "h"
+        ? "hunk"
+        : type === "x"
+          ? "ghost"
+          : "";
+function cells(r, side) {
+  if (!r) r = ["x", 0, 0, ""];
+  const [t, a, b, s] = r,
+    cls = rowClass(t);
+  const no = (n) => '<span class="no ' + cls + '">' + (n || "") + "</span>";
+  return (
+    (side === 1 ? "" : no(a)) +
+    (side === 0 ? "" : no(b)) +
+    '<span class="sign ' +
+    cls +
+    '">' +
+    (t === "h" ? "⋯" : t === "x" ? "" : t) +
+    '</span><span class="txt ' +
+    cls +
+    '">' +
+    (t === "h" ? esc(s) : syntax(s)) +
+    "</span>"
+  );
+}
+function diffTable(rows, split) {
+  let html = '<div class="code' + (split ? " pair" : "") + '">';
+  for (let i = 0; i < rows.length; ) {
+    const r = rows[i];
+    if (!split) {
+      html += '<div class="' + rowClass(r[0]) + '">' + cells(r) + "</div>";
+      i++;
+    } else if (r[0] === "h" || r[0] === " ") {
+      html += "<div>" + cells(r, 0) + cells(r, 1) + "</div>";
+      i++;
+    } else {
+      const left = [],
+        right = [];
+      while (i < rows.length && ["-", "+"].includes(rows[i][0])) {
+        (rows[i][0] === "-" ? left : right).push(rows[i]);
+        i++;
+      }
+      for (let j = 0; j < Math.max(left.length, right.length); j++)
+        html += "<div>" + cells(left[j], 0) + cells(right[j], 1) + "</div>";
+    }
+  }
+  return html + "</div>";
+}
+function renderFile(reset = true) {
+  const i = selected,
+    f = files[i],
+    pos = visible.indexOf(i);
+  $("empty").hidden = !!f;
+  $("target").hidden = !f;
+  if (!f) {
+    $("empty").innerHTML =
+      icon(files.length ? "search" : "checkCircle") +
+      (files.length
+        ? "没有符合筛选条件的文件。<br>清空搜索或切换到全部文件。"
+        : "当前工作区与起点没有可见差异。<br>完成改动后，请重新生成报告。");
+    return;
+  }
+  const ix = f.path.lastIndexOf("/") + 1;
+  $("kind").innerHTML = kind(f);
+  $("filepath").innerHTML =
+    "<span>" + esc(f.path.slice(0, ix)) + "</span>" + esc(f.path.slice(ix));
+  $("fileStats").innerHTML = f.reason ? "" : stats(f);
+  text("reviewLabel", checked(i) ? "已审查" : "标为已审");
+  $("review").classList.toggle("active", checked(i));
+  $("review").setAttribute("aria-pressed", checked(i));
+  $("review").title = (checked(i) ? "撤销已审标记" : "标记为已审查") + " (R)";
+  text(
+    "qualifier",
+    [f.test ? "测试文件" : "", f.mode].filter(Boolean).join(" · "),
+  );
+  $("note").classList.toggle("active", !!state.notes[i]);
+  text("noteLabel", state.notes[i] ? "编辑批注" : "批注");
+  $("comment").hidden = !state.notes[i];
+  text("comment", state.notes[i] || "");
+  $("prevFile").disabled = pos === 0;
+  $("nextFile").disabled = pos === visible.length - 1;
+  for (const mode of ["unified", "split"]) {
+    $(mode).classList.toggle("on", state.mode === mode);
+    $(mode).setAttribute("aria-pressed", state.mode === mode);
+  }
+  if (reset) {
+    $("diff").innerHTML =
+      (f.reason
+        ? '<div class="blank">' + icon("files") + esc(f.reason) + "</div>"
+        : diffTable(f.rows, state.mode === "split")) +
+      (f.eof ? '<div class="alert">' + esc(f.eof) + "</div>" : "") +
+      (f.partial
+        ? '<div class="alert">预览已截断，请在编辑器中检查完整文件。行数统计包含折叠部分。</div>'
+        : "");
+    $("diff").scrollTop = 0;
+    $("diff").scrollLeft = 0;
+  }
+}
+function refresh(reset = true, focus = false) {
+  const old = selected;
+  renderList();
+  renderFile(reset || old !== selected);
+  if (focus) {
+    const button = document.querySelector(".item.selected");
+    if (button) {
+      const list = $("list");
+      const rect = button.getBoundingClientRect(),
+        box = list.getBoundingClientRect();
+      if (rect.top < box.top) list.scrollTop -= box.top - rect.top;
+      if (rect.bottom > box.bottom) list.scrollTop += rect.bottom - box.bottom;
+    }
+  }
+}
+function move(n) {
+  const next = visible[visible.indexOf(selected) + n];
+  if (next !== undefined) {
+    selected = next;
+    refresh(true, true);
+  }
+}
+$("list").onclick = (e) => {
+  const b = e.target.closest(".item");
+  if (!b) return;
+  selected = Number(b.dataset.n);
+  refresh();
+};
+$("next").onclick = () => {
+  const ns = files.map((_, i) => i).filter((i) => !checked(i));
+  if (ns.length) {
+    selected = ns.find((i) => i > selected) ?? ns[0];
+    $("find").value = "";
+    $("filter").value = "all";
+    refresh(true, true);
+  }
+};
+$("prevFile").onclick = () => move(-1);
+$("nextFile").onclick = () => move(1);
+$("find").oninput = $("filter").onchange = () => refresh();
+$("review").onclick = () => {
+  if (selected < 0) return;
+  if (checked(selected)) state.done = state.done.filter((n) => n !== selected);
+  else state.done.push(selected);
+  save();
+  refresh(false, true);
+};
+for (const mode of ["unified", "split"])
+  $(mode).onclick = () => {
+    state.mode = mode;
+    save();
+    renderFile();
+  };
+const modal = $("modal");
+$("close").onclick = () => modal.close();
+function dialog(title, html, actions = []) {
+  text("title", title);
+  $("body").innerHTML = html;
+  $("actions").replaceChildren();
+  for (const [label, fn, type = "basic", symbol] of actions) {
+    const b = document.createElement("button");
+    b.className = type;
+    b.innerHTML = (symbol ? icon(symbol) : "") + esc(label);
+    b.onclick = fn;
+    $("actions").appendChild(b);
+  }
+  $("actions").hidden = actions.length === 0;
+  modal.showModal();
+  $("body").scrollTop = 0;
+}
+async function copy(s, source) {
+  try {
+    await navigator.clipboard.writeText(s);
+  } catch {
+    const area = source || document.createElement("textarea");
+    if (!source) {
+      area.value = s;
+      document.body.appendChild(area);
+    }
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {}
+    if (!source) area.remove();
+    if (!ok) {
+      if (source) {
+        source.focus();
+        source.select();
+        return false;
+      }
+      return false;
+    }
+  }
+  return true;
+}
+$("copyPath").onclick = async () =>
+  toast(
+    (await copy(files[selected].path))
+      ? "路径已复制"
+      : "复制受限，请选中路径手动复制",
+  );
+$("note").onclick = $("comment").onclick = () => {
+  const i = selected;
+  if (i < 0) return;
+  dialog(
+    "文件批注",
+    "<p>" +
+      esc(files[i].path) +
+      '</p><label for="memo">要交给下一位开发者的问题或决定</label><textarea id="memo" maxlength="2400" rows="5" placeholder="例如：优惠金额超过订单金额时，检查是否会出现负数。"></textarea><p>保存后将写入交接单。清空并保存可删除批注。</p>',
+    [
+      ["取消", () => modal.close()],
+      [
+        "保存批注",
+        () => {
+          state.notes[i] = $("memo").value.trim();
+          save();
+          modal.close();
+          refresh(false, true);
+        },
+        "primary",
+        "check",
+      ],
+    ],
+  );
+  $("memo").value = state.notes[i] || "";
+  $("memo").focus();
+};
+const checkStatus = (c) =>
+  c.state === "current"
+    ? c.code === 0
+      ? "成功"
+      : "失败"
+    : c.state === "changed"
+      ? "执行期间文件已变动"
+      : "代码版本已变动";
+$("evidence").onclick = () => {
+  const records = data.checks
+    .map(
+      (c) =>
+        '<div class="row"><b>' +
+        esc([c.criterion, c.name].filter(Boolean).join(" · ")) +
+        '</b><span class="push"></span><span class="' +
+        (c.state === "current" ? (c.code ? "bad" : "good") : "unknown") +
+        '">' +
+        checkStatus(c) +
+        "</span><small>" +
+        esc(when(c.time)) +
+        " · 退出码 " +
+        c.code +
+        (c.ran != null
+          ? " · 执行 " + c.ran + " 个有效用例 · 跳过 " + c.skipped
+          : " · 普通命令") +
+        "</small></div>",
+    )
+    .join("");
+  dialog(
+    "命令执行记录",
+    (data.demo
+      ? '<div class="alert">示例项目使用演示记录。请在真实项目中独立执行测试。</div>'
+      : "") +
+      "<p>本次变更涉及 " +
+      tests +
+      " 个疑似测试文件。" +
+      (currents.length
+        ? "有 " + currents.length + " 条命令记录与报告版本匹配。"
+        : "没有与报告版本匹配的命令记录。") +
+      "</p>" +
+      (records || '<div class="blank">尚未通过 DoneAck 记录命令。</div>') +
+      "<h3>如何读取</h3><p>这里统计命令次数。成功仅表示退出码为 0，不能证明测试覆盖完整或无缺陷。执行前后与报告约定的文件范围都一致时，记录才计入顶部数字。展示最近 40 条和各验收项的最近一次记录。</p>" +
+      "<p>在项目根目录执行你信任的命令，随后重新生成报告。例如</p><code>python /path/to/run.py check -- python -m unittest discover</code>",
+  );
+};
+$("help").onclick = () =>
+  dialog(
+    "使用 DoneAck",
+    (data.demo
+      ? '<div class="alert">这是一份离线演示。下载完整项目包后，解压并运行 Start.cmd，选择自己的 Git 项目。</div>'
+      : "") +
+      "<h3>如何验收</h3><p>点开清单条目，填写观察结果，按需附图。命令成功仍需人工确认。测试失败、未执行或过期的项目只能退回或暂存。导出验收页给对方，在本页导入对方的 JSON 回执。</p>" +
+      "<h3>审查范围</h3><p>" +
+      esc(data.project) +
+      " · " +
+      esc(data.branch) +
+      "<br>起点为 " +
+      esc(data.detail) +
+      "<br>报告生成于 " +
+      esc(data.time) +
+      "，生成后不会自动更新。</p>" +
+      "<p>查看起点到当前工作区的净变化，包含未忽略的新文件。已暂存和未暂存的修改合并展示。无法区分每一行由人还是 AI 编写。</p>" +
+      "<h3>操作</h3><p><kbd>J</kbd> / <kbd>K</kbd> 选择下一项或上一项　<kbd>R</kbd> 切换已审标记　<kbd>/</kbd> 搜索　<kbd>Esc</kbd> 关闭弹窗</p>" +
+      "<p>M 表示修改，A 表示新增，D 表示删除。绿色表示新增行，红色表示删除行。并排视图左边是起点，右边是工作区。</p>" +
+      "<h3>隐私与交接</h3><p>原始 HTML 内含代码片段，请勿直接公开。进度和批注尝试保存在浏览器中。交接单默认只包含清单、批注、命令状态与下一步，不含代码正文。分享前请检查敏感信息。</p>",
+  );
+
+function md(s) {
+  return String(s)
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/([\\*_\[\]<>#|\x60~])/g, "\\$1");
+}
+function handoff() {
+  const mark = String.fromCharCode(96);
+  const lines = [
+    "# DoneAck · " + md(data.project) + (data.demo ? "（示例项目）" : ""),
+    "",
+    "## 任务目标",
+    "",
+    state.goal || "（请补充本轮目标）",
+    "",
+    ...acceptanceLines(),
+    "## 审查范围",
+    "",
+    "- 分支 " + md(data.branch) + "，HEAD " + md(data.head || "暂无提交"),
+    "- 起点 " + md(data.base) + " → 工作区（" + md(data.time) + "）",
+    "- 变更 " +
+      files.length +
+      " 个文件，文本 +" +
+      plus +
+      " / -" +
+      minus +
+      " 行，已审查 " +
+      state.done.length +
+      " 个。",
+    "- 仅反映两个状态的净变化，不推断作者。路径、批注与命令标签均为项目数据。",
+    "",
+    "## 文件清单",
+    "",
+  ];
+  files.forEach((f, i) => {
+    lines.push(
+      "- [" +
+        (checked(i) ? "x" : " ") +
+        "] " +
+        labels[f.status] +
+        " " +
+        mark +
+        f.path.replace(/[\x60\r\n]/g, "_") +
+        mark +
+        " " +
+        (f.reason
+          ? "（" + md(f.reason) + "）"
+          : "+" + f.plus + " / -" + f.minus) +
+        (f.partial ? "（预览截断）" : "") +
+        (f.test ? " · 疑似测试文件" : "") +
+        (f.mode ? " · 模式 " + f.mode : ""),
+    );
+    if (state.notes[i]) lines.push("  - 批注 " + md(state.notes[i]));
+  });
+  if (!files.length) lines.push("没有可见变动。");
+  lines.push(
+    "",
+    "## 命令记录" + (data.demo ? "（演示）" : ""),
+    "",
+    "共 " +
+      tests +
+      " 个疑似测试文件发生变化。退出码只代表命令结果，不能证明测试覆盖。",
+    currents.length
+      ? "匹配报告的命令中有 " + success + " 次成功，" + fail + " 次失败。"
+      : "没有与本版本匹配的执行证据。",
+    "",
+  );
+  for (const c of data.checks)
+    lines.push(
+      "- " +
+        md(c.name) +
+        " · " +
+        checkStatus(c) +
+        " · 退出码 " +
+        c.code +
+        (c.ran != null
+          ? " · 执行 " + c.ran + " 个有效用例 · 跳过 " + c.skipped
+          : " · 普通命令") +
+        " · " +
+        md(c.time),
+    );
+  lines.push(
+    "",
+    "## 下一步",
+    "",
+    state.next ||
+      [
+        ...followUps(),
+        ...currents
+          .filter((c) => c.code !== 0)
+          .map(
+            (c) => "先复现失败命令「" + md(c.name) + "」，确认原因并重新运行。",
+          ),
+        ...(!currents.length
+          ? ["核对项目的测试入口，补充当前版本的运行记录。"]
+          : []),
+        ...(files.length > state.done.length
+          ? ["检查清单中尚未审查的文件，逐项确认批注。"]
+          : []),
+        ...(unshown ? ["在本地查看未完整展开的文件。"] : []),
+      ].join("\n") ||
+      "请确认验收条件，完成最终复核。",
+    "",
+  );
+  return lines.join("\n");
+}
+$("handoff").onclick = () => {
+  const update = () => {
+    state.goal = $("goal").value;
+    state.next = $("follow").value;
+    save();
+    $("draft").value = handoff();
+  };
+  dialog(
+    "生成交接单",
+    "<p>包含 " +
+      files.length +
+      " 个文件，" +
+      (files.length - state.done.length) +
+      " 个待审。默认省略代码正文，分享前请检查路径、批注和命令标签。</p>" +
+      '<label for="goal">本轮目标</label><textarea id="goal" rows="2" maxlength="3000" placeholder="这次让 AI 完成了什么？"></textarea>' +
+      '<label for="follow">下一步</label><textarea id="follow" rows="2" maxlength="3000" placeholder="下一位接手时先检查什么？"></textarea>' +
+      '<label for="draft">Markdown 预览</label><textarea id="draft" rows="8" readonly></textarea><p id="feedback" role="status"></p>',
+    [
+      [
+        "下载 .md",
+        () => {
+          const url = URL.createObjectURL(
+            new Blob([$("draft").value], {
+              type: "text/markdown;charset=utf-8",
+            }),
+          );
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "DoneAck-handoff.md";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+        },
+        "basic",
+        "download",
+      ],
+      [
+        "复制交接单",
+        async () =>
+          text(
+            "feedback",
+            (await copy($("draft").value, $("draft")))
+              ? "已复制，可粘贴到下一次对话。"
+              : "内容已选中，请用 Ctrl+C 或 ⌘C 复制。",
+          ),
+        "primary",
+        "copy",
+      ],
+    ],
+  );
+  $("goal").value = state.goal;
+  $("follow").value = state.next;
+  $("goal").oninput = $("follow").oninput = update;
+  update();
+};
+document.addEventListener("keydown", (e) => {
+  if (
+    modal.open ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)
+  )
+    return;
+  if (!$("developer").hidden)
+    switch (e.key.toLowerCase()) {
+      case "/":
+        e.preventDefault();
+        $("find").focus();
+        break;
+      case "j":
+        move(1);
+        break;
+      case "k":
+        move(-1);
+        break;
+      case "r":
+        $("review").click();
+        break;
+    }
+});
+save();
+refresh();
+
+// Offline acceptance board and portable reviewer page.
+// Only explicitly selected business evidence crosses the developer/customer boundary.
+const statuses = {
+  manual: "人工验收",
+  missing: "缺少记录",
+  failed: "执行失败",
+  stale: "需重新验证",
+  ready: "待确认",
+};
+const decisions = { pending: "待确认", accepted: "已接受", rework: "需返工" };
+const allowed = (r) => ["manual", "ready"].includes(r.status);
+const localKey = "doneack.manual.1";
+let custom = null,
+  index = 0,
+  view = "all",
+  fileBusy = false;
+function boardState() {
+  return custom || state;
+}
+function plan() {
+  return custom || data;
+}
+function items() {
+  return plan().criteria;
+}
+function ann(row) {
+  return boardState().annotations[row.id] || {};
+}
+function verdict(row) {
+  const a = ann(row);
+  return a.decision === "rework"
+    ? "rework"
+    : a.decision === "accepted" && allowed(row)
+      ? "accepted"
+      : "pending";
+}
+function invalidatePage() {
+  if (boardState().lastPacket) boardState().lastPacket = "edited";
+}
+function dirty() {
+  if (!custom) {
+    save();
+    return;
+  }
+  try {
+    localStorage.setItem(localKey, JSON.stringify(custom));
+  } catch {
+    text("saveState", "本机空间不足，请先导出。");
+    toast("未能存到本机，关闭前请导出验收页。");
+  }
+}
+function download(name, value, type) {
+  const url = URL.createObjectURL(new Blob([value], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+function badge(r) {
+  let v = verdict(r),
+    caption = v === "pending" ? statuses[r.status] : decisions[v];
+  return (
+    '<span class="pill ' +
+    (v === "pending" ? r.status : v) +
+    '">' +
+    esc(caption) +
+    "</span>"
+  );
+}
+function detailText(r) {
+  const result = r.result;
+  if (r.status === "manual") return "请按实际使用结果确认，并写下判断依据。";
+  if (!result)
+    return (
+      "尚未记录检查，请按此编号执行 " +
+      (r.kind === "unittest" ? "test" : "check") +
+      " 并重新生成报告。"
+    );
+  if (r.status === "stale") return "文件、清单或运行时状态有变化。请重跑检查。";
+  return (
+    (r.kind === "unittest"
+      ? "unittest · 有效用例 " +
+        (result.ran ?? 0) +
+        " · 跳过 " +
+        (result.skipped ?? 0)
+      : "命令执行") +
+    " · 退出码 " +
+    result.code
+  );
+}
+function lineFor(r) {
+  return (
+    r.id +
+    " · " +
+    r.title +
+    " [" +
+    decisions[verdict(r)] +
+    " / " +
+    statuses[r.status] +
+    "]"
+  );
+}
+function acceptanceLines() {
+  const out = ["## 逐项验收", "", md(plan().title), ""];
+  for (const r of items()) {
+    const a = ann(r);
+    out.push("- " + md(lineFor(r)));
+    if (a.note) out.push("  - 验收说明 " + md(a.note));
+    if (a.evidence) out.push("  - 观察记录 " + md(a.evidence));
+    if (a.photo) out.push("  - 有附图，请查看验收页。");
+  }
+  return out.concat("");
+}
+function followUps() {
+  return items()
+    .filter((r) => verdict(r) !== "accepted")
+    .map(
+      (r) =>
+        "- " +
+        md(r.id) +
+        " " +
+        (verdict(r) === "rework" ? "返工" : "复核") +
+        " " +
+        md(r.title) +
+        (ann(r).note ? " — " + md(ann(r).note) : ""),
+    );
+}
+function feedback() {
+  return {
+    schema: "doneack-review/1",
+    revision: plan().revision,
+    title: plan().title,
+    votes: Object.fromEntries(
+      items().map((r) => [
+        r.id,
+        { decision: verdict(r), note: ann(r).note || "" },
+      ]),
+    ),
+  };
+}
+function changeTab(board) {
+  $("board").hidden = !board;
+  $("developer").hidden = board;
+  $("boardTab").classList.toggle("active", board);
+  $("diffTab").classList.toggle("active", !board);
+}
+function renderBoard() {
+  const all = items(),
+    n = all.length;
+  const done = all.filter((r) => verdict(r) === "accepted").length;
+  const back = all.filter((r) => verdict(r) === "rework" || !allowed(r)).length;
+  const todo = n - done - back,
+    pct = n ? Math.round((100 * done) / n) : 0;
+  text("projectTitle", plan().title);
+  text("nCriteria", n);
+  text("nChanges", files.length);
+  text("nLogs", data.checks.length);
+  $("demo").hidden = !data.demo || !!custom;
+  for (const id of ["diffTab", "logTab", "compare", "generated"])
+    $(id).hidden = !!custom;
+  document.querySelector(".project").hidden = !!custom;
+  text(
+    "limitations",
+    custom
+      ? "独立验收 · 仅保存在当前浏览器"
+      : "报告为生成时的快照 · 开发报告包含源代码",
+  );
+  text("startNew", custom ? "切回原报告" : "＋ 新建验收");
+  $("share").disabled = !n;
+  if (!n) {
+    $("board").innerHTML =
+      '<div class="blankPlan"><h2>为这个项目创建验收清单</h2><p>每行填写一个可验证的结果。保存为 doneack.json，放在 Git 项目根目录后重新生成。</p><button class="primary" id="setup">创建清单</button></div>';
+    $("setup").onclick = () => newBoard(true);
+    return;
+  }
+  const shown = all
+    .map((r, i) => [r, i])
+    .filter(
+      ([r]) =>
+        view === "all" ||
+        (view === "pending" && verdict(r) === "pending" && allowed(r)) ||
+        (view === "issue" && (verdict(r) === "rework" || !allowed(r))) ||
+        (view === "accepted" && verdict(r) === "accepted"),
+    );
+  if (!shown.some(([, i]) => i === index)) index = shown[0]?.[1] ?? 0;
+  const summary =
+    '<section class="score"><div class="scoreTop"><h2>验收进度</h2><b>' +
+    done +
+    " / " +
+    n +
+    '</b><span class="push"></span><span class="keyDot pendingDot">待确认 ' +
+    todo +
+    '</span><span class="keyDot issueDot">待处理 ' +
+    back +
+    '</span><span class="keyDot doneDot">已接受 ' +
+    done +
+    '</span></div><div class="rail" aria-label="已接受 ' +
+    pct +
+    '%"><i style="width:' +
+    (done * 100) / n +
+    '%"></i><i style="width:' +
+    (back * 100) / n +
+    '%"></i></div></section>';
+  const controls =
+    '<div class="workControls"><div class="switches">' +
+    [
+      ["all", "全部"],
+      ["pending", "待确认"],
+      ["issue", "待处理"],
+      ["accepted", "已接受"],
+    ]
+      .map(
+        ([k, v]) =>
+          '<button class="' +
+          (view === k ? "active" : "") +
+          '" data-show="' +
+          k +
+          '">' +
+          v +
+          "</button>",
+      )
+      .join("") +
+    '</div><span class="push"></span><button id="moreOps" class="basic">' +
+    icon("download") +
+    "回执与清单</button></div>";
+  const list = shown
+    .map(
+      ([r, i]) =>
+        '<button class="criterion ' +
+        (i === index ? "current" : "") +
+        '" data-item="' +
+        i +
+        '"><span class="badgeIcon ' +
+        (verdict(r) === "accepted"
+          ? "checked"
+          : !allowed(r) || verdict(r) === "rework"
+            ? "attention"
+            : "") +
+        '">' +
+        icon(
+          verdict(r) === "accepted"
+            ? "checkCircle"
+            : !allowed(r) || verdict(r) === "rework"
+              ? "fail"
+              : r.kind === "manual"
+                ? "note"
+                : "flask",
+        ) +
+        '</span><span class="nameGroup"><small>' +
+        esc(r.id) +
+        "　" +
+        (r.kind === "unittest"
+          ? "Python 测试"
+          : r.kind === "manual"
+            ? "人工检查"
+            : "命令检查") +
+        (ann(r).photo ? " · 附图" : "") +
+        "</small><b>" +
+        esc(r.title) +
+        "</b></span>" +
+        badge(r) +
+        "</button>",
+    )
+    .join("");
+  $("board").innerHTML =
+    summary +
+    controls +
+    '<div class="boardGrid"><div class="cases">' +
+    (list || '<div class="blank">当前筛选下没有验收项。</div>') +
+    '</div><div id="inspector"></div></div>';
+  $("moreOps").onclick = operations;
+  $("board")
+    .querySelectorAll("[data-show]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (fileBusy) return;
+          view = b.dataset.show;
+          renderBoard();
+        }),
+    );
+  $("board")
+    .querySelectorAll("[data-item]")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (fileBusy) return;
+          index = +b.dataset.item;
+          renderBoard();
+          if (innerWidth < 760)
+            $("inspector").scrollIntoView({ block: "start" });
+        }),
+    );
+  if (shown.length) inspect(all[index]);
+  else $("inspector").hidden = true;
+}
+function inspect(r) {
+  const a = ann(r),
+    issue = !allowed(r);
+  const result = r.result;
+  $("inspector").innerHTML =
+    '<div class="inspectionTitle"><span class="caseId">' +
+    esc(r.id) +
+    "</span>" +
+    badge(r) +
+    "</div><h2>" +
+    esc(r.title) +
+    "</h2>" +
+    '<div class="proof ' +
+    (issue ? "danger" : "") +
+    '"><div>' +
+    icon(issue ? "fail" : result ? "flask" : "note") +
+    "<b>" +
+    esc(detailText(r)) +
+    "</b></div>" +
+    (result
+      ? "<p>" + esc(result.name) + " · " + esc(when(result.time)) + "</p>"
+      : "") +
+    (r.watch?.length
+      ? "<p>跟踪范围 " + esc(r.watch.join(", ")) + " 和测试文件</p>"
+      : "") +
+    (issue
+      ? "<p>当前证据不足。记录问题后可退回，重新生成报告前不能接受此项。</p>"
+      : "") +
+    "</div>" +
+    '<label for="observed">观察记录 <small>会展示给验收人</small></label><textarea id="observed" rows="2" maxlength="1600" placeholder="操作步骤、预期和实际结果">' +
+    esc(a.evidence) +
+    "</textarea>" +
+    '<div class="attachments"><button class="linkBtn" id="attach">' +
+    icon("files") +
+    (a.photo ? "替换截图" : "附上截图") +
+    '</button><input id="photo" hidden type="file" accept="image/jpeg,image/png,image/webp">' +
+    (a.photo
+      ? '<button id="removePhoto" class="linkBtn">移除截图</button>'
+      : "<small>PNG / JPG / WebP</small>") +
+    '</div><div id="imageHere"></div>' +
+    '<label for="reason">验收说明 <small>做决定时必填</small></label><textarea id="reason" rows="2" maxlength="1600" placeholder="确认依据，或需要修改的内容">' +
+    esc(a.note) +
+    "</textarea>" +
+    '<div class="judge"><button class="linkBtn" id="resetVote">待确认</button><span class="push"></span><button id="reject" class="basic">退回修改</button><button id="accept" class="primary" ' +
+    (issue ? "disabled" : "") +
+    ">" +
+    icon("check") +
+    "接受此项</button></div>";
+  if (a.photo) {
+    const img = document.createElement("img");
+    img.src = a.photo;
+    img.alt = "验收截图";
+    $("imageHere").appendChild(img);
+    $("removePhoto").onclick = () => {
+      invalidatePage();
+      a.photo = "";
+      record("pending");
+    };
+  }
+  function record(decision, draw = true) {
+    if ((a.evidence || "") !== $("observed").value) invalidatePage();
+    a.evidence = $("observed").value;
+    a.note = $("reason").value;
+    a.decision = decision;
+    boardState().annotations[r.id] = a;
+    dirty();
+    if (draw) renderBoard();
+  }
+  function decide(v) {
+    if (v === "accepted" && issue) return;
+    if (v !== "pending" && !$("reason").value.trim()) {
+      toast("请填写验收说明");
+      $("reason").focus();
+      return;
+    }
+    record(v);
+    toast("已保存 · " + decisions[v]);
+  }
+  $("observed").oninput = $("reason").oninput = () => {
+    if (a.decision && a.decision !== "pending") {
+      const id = document.activeElement.id,
+        at = $(id).selectionStart;
+      record("pending");
+      $(id).focus();
+      $(id).setSelectionRange(at, at);
+      toast("内容已变更，请重新确认");
+    } else record("pending", false);
+  };
+  $("attach").onclick = () => $("photo").click();
+  $("photo").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
+      f.size > 8 * 1024 * 1024
+    )
+      return toast("请选择 8 MB 内的有效图片");
+    fileBusy = true;
+    try {
+      const img = await createImageBitmap(f);
+      const canvas = document.createElement("canvas"),
+        ratio = Math.min(1, 1400 / Math.max(img.width, img.height));
+      canvas.width = Math.max(1, Math.round(ratio * img.width));
+      canvas.height = Math.max(1, Math.round(ratio * img.height));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.close();
+      const photo = canvas.toDataURL("image/jpeg", 0.83);
+      if (
+        photo.length +
+          items().reduce(
+            (sum, i) => sum + (r === i ? 0 : ann(i).photo?.length || 0),
+            0,
+          ) >
+        2800000
+      )
+        return toast("截图总量已达上限，请缩小图片");
+      if (items()[index] !== r) return;
+      invalidatePage();
+      a.photo = photo;
+      record("pending");
+    } catch {
+      toast("无法读取图片，请换一张截图");
+    } finally {
+      fileBusy = false;
+    }
+  };
+  $("accept").onclick = () => decide("accepted");
+  $("reject").onclick = () => decide("rework");
+  $("resetVote").onclick = () => decide("pending");
+}
+function operations() {
+  dialog(
+    "回执与清单",
+    '<p>JSON 回执记录每一项的决定和说明。对方可以在独立验收页下载回执，再发回给你。</p><p>只接收同一版的回执。导入会替换当前决定和验收说明，保留观察记录和截图。请先保存需要保留的旧回执。</p><p>清单仅含需求定义，不含验收结果。</p><p id="importStatus" role="status"></p>',
+    [
+      ...(custom
+        ? [
+            [
+              "保存草稿文件",
+              () =>
+                download(
+                  "DoneAck.draft.json",
+                  JSON.stringify({
+                    schema: "doneack-draft/1",
+                    draft: custom,
+                  }),
+                  "application/json",
+                ),
+            ],
+          ]
+        : []),
+      [
+        "下载清单",
+        () => {
+          download(
+            "doneack.json",
+            JSON.stringify(
+              {
+                title: plan().title,
+                criteria: items().map(({ id, title, kind, watch }) => ({
+                  id,
+                  title,
+                  kind,
+                  watch,
+                })),
+              },
+              null,
+              2,
+            ),
+            "application/json",
+          );
+        },
+      ],
+      ["导入回执", () => $("receive").click()],
+      [
+        "下载回执",
+        () =>
+          download(
+            "DoneAck.review.json",
+            JSON.stringify(feedback(), null, 2),
+            "application/json",
+          ),
+        "primary",
+      ],
+    ],
+  );
+}
+function validateReply(payload) {
+  if (
+    payload?.schema !== "doneack-review/1" ||
+    payload.revision !== plan().revision ||
+    !payload.votes ||
+    Object.keys(payload.votes).length !== items().length
+  )
+    throw Error("回执与当前版本不符，请检查项目和验收记录。");
+  if (
+    payload.packet &&
+    boardState().lastPacket &&
+    payload.packet !== boardState().lastPacket
+  )
+    throw Error("验收页已经更新，请使用最近导出的页面重新验收。");
+  const out = {};
+  for (const r of items()) {
+    const v = payload.votes[r.id];
+    if (
+      !v ||
+      typeof v.decision !== "string" ||
+      !Object.hasOwn(decisions, v.decision) ||
+      typeof v.note !== "string" ||
+      v.note.length > 1600 ||
+      (!v.note.trim() && v.decision !== "pending") ||
+      (!allowed(r) && v.decision === "accepted")
+    )
+      throw Error("无效决定或存在无法接受的条目。");
+    out[r.id] = { ...ann(r), decision: v.decision, note: v.note };
+  }
+  return out;
+}
+$("receive").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  e.target.value = "";
+  try {
+    if (f.size > 1024 * 1024) throw Error("文件大于 1 MB。");
+    const votes = validateReply(JSON.parse(await f.text()));
+    if (!modal.open || !$("importStatus")) return;
+    dialog(
+      "确认更新回执",
+      "<p>将替换本版 " +
+        items().length +
+        " 条验收说明和决定。接受 " +
+        Object.values(votes).filter((r) => r.decision === "accepted").length +
+        " 条，退回 " +
+        Object.values(votes).filter((r) => r.decision === "rework").length +
+        " 条。</p>",
+      [
+        ["取消", () => modal.close()],
+        [
+          "应用回执",
+          () => {
+            boardState().annotations = votes;
+            dirty();
+            modal.close();
+            view = "all";
+            renderBoard();
+            toast("已导入回执");
+          },
+          "primary",
+        ],
+      ],
+    );
+  } catch (err) {
+    if ($("importStatus")) text("importStatus", err.message);
+  }
+};
+function restoreDraft(draft) {
+  const valid = (s, n) => typeof s === "string" && s.length <= n;
+  const bad = () => {
+    throw Error("草稿内容无效，请选择原始草稿文件。");
+  };
+  if (
+    !draft ||
+    !valid(draft.title, 100) ||
+    !draft.title.trim() ||
+    typeof draft.revision !== "string" ||
+    !/^[0-9a-f]{32}$/.test(draft.revision) ||
+    !Array.isArray(draft.criteria) ||
+    draft.criteria.length < 1 ||
+    draft.criteria.length > 80
+  )
+    bad();
+  const clean = {
+    title: draft.title,
+    revision: draft.revision,
+    annotations: {},
+    criteria: [],
+  };
+  if (
+    typeof draft.lastPacket === "string" &&
+    /^(edited|[0-9a-f]{24})$/.test(draft.lastPacket)
+  )
+    clean.lastPacket = draft.lastPacket;
+  let size = 0;
+  for (const [i, r] of draft.criteria.entries()) {
+    const id = "AC-" + String(i + 1).padStart(2, "0");
+    if (!r || r.id !== id || !valid(r.title, 300) || !r.title.trim()) bad();
+    clean.criteria.push({
+      id,
+      title: r.title,
+      status: "manual",
+      kind: "manual",
+    });
+    const a = draft.annotations?.[id] || {};
+    const { note = "", evidence = "", photo = "", decision = "pending" } = a;
+    if (
+      !valid(note, 1600) ||
+      !valid(evidence, 1600) ||
+      !valid(photo, 2800000) ||
+      (photo && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo)) ||
+      (size += photo.length) > 2800000 ||
+      typeof decision !== "string" ||
+      !Object.hasOwn(decisions, decision) ||
+      (decision !== "pending" && !note.trim())
+    )
+      bad();
+    clean.annotations[id] = { note, evidence, photo, decision };
+  }
+  return clean;
+}
+function newBoard(setup = false) {
+  if (custom) {
+    custom = null;
+    index = 0;
+    view = "all";
+    renderBoard();
+    return;
+  }
+  const has = (() => {
+    try {
+      return !!localStorage.getItem(localKey);
+    } catch {
+      return false;
+    }
+  })();
+  function activate(obj) {
+    custom = obj;
+    index = 0;
+    view = "all";
+    dirty();
+    modal.close();
+    changeTab(true);
+    renderBoard();
+  }
+  dialog(
+    setup ? "创建仓库清单" : "新建独立验收",
+    "<p>填写可观察的结果，每行一条。" +
+      (setup
+        ? "下载后放到仓库根目录，再重新生成 Git 报告。"
+        : "无需 Git。当前浏览器只保留最近一份独立草稿，新建会替换旧草稿。") +
+      '</p><label for="job">项目名称</label><textarea rows="1" id="job" maxlength="100" placeholder="例如，春招岗位筛选页"></textarea><label for="lines">验收标准</label><textarea id="lines" rows="7" placeholder="选择上海后只显示上海岗位&#10;重复岗位只保留一条&#10;导出表格保留原始招聘链接"></textarea><p id="inputError" role="status"></p>',
+    [
+      ...(!setup ? [["打开草稿文件", () => $("draftFile").click()]] : []),
+      ...(has && !setup
+        ? [
+            [
+              "恢复上份草稿",
+              () => {
+                try {
+                  activate(
+                    restoreDraft(JSON.parse(localStorage.getItem(localKey))),
+                  );
+                } catch {
+                  toast("草稿不可用");
+                }
+              },
+            ],
+          ]
+        : []),
+      [
+        setup ? "下载清单" : "开始验收",
+        () => {
+          const title = $("job").value.trim(),
+            lines = $("lines")
+              .value.split(/\r?\n/)
+              .map((x) => x.trim())
+              .filter(Boolean);
+          if (
+            !title ||
+            /[\n\r\t]/.test(title) ||
+            lines.length < 1 ||
+            lines.length > 80 ||
+            lines.some((v) => v.length > 300)
+          )
+            return text(
+              "inputError",
+              "项目名称限一行，验收项 1–80 条，每条不超过 300 字。",
+            );
+          const result = {
+            title,
+            criteria: lines.map((title, i) => ({
+              id: "AC-" + String(i + 1).padStart(2, "0"),
+              title,
+              kind: "manual",
+            })),
+          };
+          if (setup) {
+            download(
+              "doneack.json",
+              JSON.stringify(result, null, 2),
+              "application/json",
+            );
+            modal.close();
+            return;
+          }
+          result.criteria.forEach((i) => (i.status = "manual"));
+          activate({
+            ...result,
+            revision: Array.from(
+              crypto.getRandomValues(new Uint8Array(16)),
+              (v) => v.toString(16).padStart(2, "0"),
+            ).join(""),
+            annotations: {},
+          });
+        },
+        "primary",
+      ],
+    ],
+  );
+  $("draftFile").onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      if (f.size > 4 * 1024 * 1024) throw Error();
+      const parsed = JSON.parse(await f.text());
+      if (parsed.schema !== "doneack-draft/1") throw Error();
+      if (modal.open && $("inputError")) activate(restoreDraft(parsed.draft));
+    } catch {
+      if ($("inputError"))
+        text(
+          "inputError",
+          "草稿无法读取，请选择本工具保存的 .draft.json 文件。",
+        );
+    }
+  };
+}
+$("startNew").onclick = () => newBoard();
+$("boardTab").onclick = () => changeTab(true);
+$("diffTab").onclick = () => {
+  if (!custom) changeTab(false);
+};
+$("logTab").onclick = () => $("evidence").click();
+const gitHandoff = $("handoff").onclick;
+$("handoff").onclick = () => {
+  if (!custom) return gitHandoff();
+  const body = [
+    "# 交接单",
+    "",
+    ...acceptanceLines(),
+    "## 待办",
+    "",
+    ...followUps(),
+  ].join("\n");
+  dialog(
+    "验收交接单",
+    '<textarea id="manualText" rows="14" readonly></textarea>',
+    [
+      [
+        "下载 Markdown",
+        () =>
+          download("DoneAck.handoff.md", body, "text/markdown;charset=utf-8"),
+        "primary",
+      ],
+    ],
+  );
+  $("manualText").value = body;
+};
+
+// This function is serialized into the standalone reviewer file. No dependency on repository data.
+function reviewerPage() {
+  const el = (id) => document.getElementById(id);
+  const packet = JSON.parse(el("payload").textContent),
+    answer = {};
+  const storeKey = "reviewer." + packet.packet;
+  document.title = packet.title + " · 验收";
+  el("title").textContent = packet.title;
+  el("version").textContent =
+    (packet.demo ? "演示项目 · " : "") +
+    "验收版本 " +
+    packet.revision.slice(0, 10);
+  function create(parent, tag, txt, cls) {
+    const e = document.createElement(tag);
+    e.textContent = txt || "";
+    if (cls) e.className = cls;
+    parent.appendChild(e);
+    return e;
+  }
+  function summary() {
+    const replies = Object.values(answer);
+    const count = (k) => replies.filter((v) => v.decision === k).length;
+    el("progress").textContent =
+      "共 " +
+      replies.length +
+      " 项　 已接受 " +
+      count("accepted") +
+      "　 退回 " +
+      count("rework") +
+      "　 待确认 " +
+      count("pending");
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(answer));
+    } catch {
+      el("alert").textContent = "本地保存不可用，关闭页面前请下载回执。";
+    }
+  }
+  let previous = {};
+  try {
+    previous = JSON.parse(localStorage.getItem(storeKey) || "{}");
+  } catch {}
+  for (const item of packet.items) {
+    const vote = (answer[item.id] = previous[item.id] || {
+      decision: "pending",
+      note: "",
+    });
+    const section = create(el("items"), "article");
+    create(section, "small", item.id + "  /  " + item.status);
+    create(section, "h2", item.title);
+    create(section, "p", item.summary, "proof");
+    if (item.evidence) create(section, "p", item.evidence);
+    if (item.photo) {
+      const img = create(section, "img");
+      img.src = item.photo;
+      img.alt = "验收截图";
+    }
+    const label = create(section, "label", "验收说明");
+    const note = create(label, "textarea");
+    note.rows = 2;
+    note.maxLength = 1600;
+    note.value = vote.note;
+    note.placeholder = "填写接受依据，或说明如何复现问题";
+    const row = create(section, "div", "", "actions");
+    const warning = create(section, "div", "", "warning");
+    warning.setAttribute("role", "status");
+    const buttons = {};
+    function update() {
+      for (const key of Object.keys(buttons))
+        buttons[key].setAttribute(
+          "aria-pressed",
+          String(vote.decision === key),
+        );
+      summary();
+    }
+    for (const [key, title] of [
+      ["pending", "待确认"],
+      ["rework", "退回修改"],
+      ["accepted", "接受此项"],
+    ]) {
+      const b = (buttons[key] = create(row, "button", title, key));
+      b.disabled = key === "accepted" && !item.canAccept;
+      b.onclick = () => {
+        if (key !== "pending" && !note.value.trim()) {
+          warning.textContent = "请先填写验收说明。";
+          note.focus();
+          return;
+        }
+        vote.decision = key;
+        warning.textContent = "";
+        update();
+      };
+    }
+    if (!item.canAccept)
+      create(
+        section,
+        "p",
+        "执行证据不足，请退回或等待开发者重新验证。",
+        "notice",
+      );
+    note.oninput = () => {
+      vote.note = note.value;
+      vote.decision = "pending";
+      warning.textContent = "";
+      update();
+    };
+    update();
+  }
+  el("download").onclick = () => {
+    const feedback = {
+      schema: "doneack-review/1",
+      revision: packet.revision,
+      packet: packet.packet,
+      title: packet.title,
+      votes: answer,
+    };
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(feedback, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    const a = create(document.body, "a");
+    a.href = url;
+    a.download = "DoneAck.review.json";
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  };
+  el("print").onclick = () => window.print();
+}
+function clientDocument(packet) {
+  const safe = JSON.stringify(packet)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+  return (
+    '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'\">" +
+    "<title>交付验收</title><style>" +
+    $("clientStyle").textContent +
+    "</style></head><body>" +
+    '<header><strong>DoneAck</strong><span id="version"></span></header><main><h1 id="title"></h1>' +
+    "<p>逐项检查，填写说明后选择接受或退回。完成后请下载回执，发回给交付方。本页不自动发送任何信息。</p>" +
+    '<div class="bar"><b id="progress"></b><button id="print">打印</button><button class="primary" id="download">下载回执</button></div>' +
+    '<p id="alert" role="status"></p><div id="items"></div></main>' +
+    '<script type="application/json" id="payload">' +
+    safe +
+    "<\/script><script>(" +
+    reviewerPage.toString() +
+    ")()<\/script></body></html>"
+  );
+}
+function clientPacket() {
+  return {
+    revision: plan().revision,
+    title: plan().title,
+    demo: !custom && data.demo,
+    packet: Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) =>
+      v.toString(16).padStart(2, "0"),
+    ).join(""),
+    items: items().map((r) => ({
+      id: r.id,
+      title: r.title,
+      status: statuses[r.status],
+      summary: detailText(r),
+      canAccept: allowed(r),
+      evidence: ann(r).evidence || "",
+      photo: ann(r).photo || "",
+    })),
+  };
+}
+$("share").onclick = () => {
+  if (fileBusy) return toast("请等待截图处理完成");
+  const packet = clientPacket();
+  dialog(
+    "导出独立验收页",
+    "<p>给验收人一份可以离线填写的 HTML。对方下载 JSON 回执后发回给你。每份新页面从待确认开始。</p>" +
+      '<div class="alert">包含项目名称、验收标准、执行摘要、观察记录和附图。请检查文字与图片中的隐私信息。不会打包源码、文件路径、命令标签、内部批注或你的验收说明。</div>' +
+      "<h3>" +
+      esc(packet.title) +
+      "</h3>" +
+      packet.items
+        .map(
+          (i) =>
+            '<div class="row"><b>' +
+            esc(i.id + " · " + i.title) +
+            "</b><small>" +
+            esc(i.summary) +
+            '</small><span class="observedText">' +
+            esc(i.evidence) +
+            "</span>" +
+            (i.photo
+              ? '<img class="previewPhoto" src="' +
+                esc(i.photo) +
+                '" alt="验收截图">'
+              : "") +
+            "</div>",
+        )
+        .join(""),
+    [
+      ["取消", () => modal.close()],
+      [
+        "下载独立验收页",
+        () => {
+          download(
+            "DoneAck-acceptance.html",
+            clientDocument(packet),
+            "text/html;charset=utf-8",
+          );
+          boardState().lastPacket = packet.packet;
+          dirty();
+          modal.close();
+        },
+        "primary",
+        "download",
+      ],
+    ],
+  );
+};
+changeTab(items().length > 0);
+renderBoard();
+</script>
+</body></html>
