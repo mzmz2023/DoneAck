@@ -1930,9 +1930,10 @@ textarea {
 </main>
 <input type="file" hidden id="draftFile" accept=".json,application/json">
 <input type="file" hidden id="receive" accept=".json,application/json">
+<input type="file" hidden id="previousRound" accept=".json,application/json">
 <dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script type="application/json" id="report">{"project":"cedar-shop","branch":"feat/coupon-limit","base":"\u4f18\u60e0\u5238\u6539\u9020\u524d","detail":"\u6f14\u793a\u5feb\u7167","head":"6a34d12b","time":"2026-12-19T12:00:00+09:00","files":[{"path":"checkout/coupons.py","status":"M","test":false,"plus":8,"minus":3,"rows":[["h",0,0,"@@ -6,15 +6,20 @@"],[" ",6,6,"class Coupon:"],[" ",7,7,"    code: str"],[" ",8,8,"    percent: int"],["+",0,9,"    minimum: int = 0"],["+",0,10,"    max_discount: int | None = None"],[" ",9,11,""],[" ",10,12,""],[" ",11,13,"def coupon_discount(subtotal: int, coupon: Coupon) -\u003e int:"],["-",12,0,"    \"\"\"\u8ba1\u7b97\u4f18\u60e0\u91d1\u989d\u3002\"\"\""],["-",13,0,"    if subtotal \u003c= 0:"],["+",0,14,"    \"\"\"\u8fbe\u5230\u8d77\u7528\u95e8\u69db\u540e\uff0c\u6309\u4f18\u60e0\u5238\u4e0a\u9650\u8ba1\u7b97\u62b5\u6263\u91d1\u989d\u3002\"\"\""],["+",0,15,"    if subtotal \u003c coupon.minimum or subtotal \u003c= 0:"],[" ",14,16,"        return 0"],[" ",15,17,""],[" ",16,18,"    discount = subtotal * coupon.percent // 100"],["-",17,0,"    return discount"],["+",0,19,"    if coupon.max_discount is not None:"],["+",0,20,"        discount = min(discount, coupon.max_discount)"],["+",0,21,""],["+",0,22,"    return min(discount, subtotal)"],[" ",18,23,""],[" ",19,24,""],[" ",20,25,"def total_due(subtotal: int, coupon: Coupon) -\u003e int:"]],"reason":"","mode":"","partial":false},{"path":"checkout/orders.py","status":"M","test":false,"plus":5,"minus":2,"rows":[["h",0,0,"@@ -1,6 +1,9 @@"],[" ",1,1,"from .coupons import total_due"],[" ",2,2,""],[" ",3,3,""],["-",4,0,"def order_total(items, coupon):"],["+",0,4,"def order_total(items, coupon, shipping=0):"],["+",0,5,"    \"\"\"\u8fd0\u8d39\u5355\u72ec\u7ed3\u7b97\uff0c\u4e0d\u53c2\u4e0e\u4f18\u60e0\u3002\"\"\""],[" ",5,6,"    amount = sum(items)"],["-",6,0,"    return total_due(amount, coupon)"],["+",0,7,"    if not coupon:"],["+",0,8,"        return amount + shipping"],["+",0,9,"    return total_due(amount, coupon) + shipping"]],"reason":"","mode":"","partial":false},{"path":"config/defaults.json","status":"M","test":false,"plus":3,"minus":1,"rows":[["h",0,0,"@@ -1,4 +1,6 @@"],[" ",1,1,"{"],[" ",2,2,"  \"currency\": \"CNY\","],["-",3,0,"  \"discount\": 10"],["+",0,3,"  \"discount\": 15,"],["+",0,4,"  \"minimum\": 15000,"],["+",0,5,"  \"max_discount\": 3000"],[" ",4,6,"}"]],"reason":"","mode":"","partial":false},{"path":"docs/coupons.md","status":"M","test":false,"plus":6,"minus":1,"rows":[["h",0,0,"@@ -1,3 +1,8 @@"],[" ",1,1,"# \u4f18\u60e0\u5238"],[" ",2,2,""],["-",3,0,"\u8ba2\u5355\u6309\u6574\u5355\u6bd4\u4f8b\u62b5\u6263\u3002"],["+",0,3,"\u8ba2\u5355\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u8fd0\u8d39\u4e0d\u8ba1\u5165\u95e8\u69db\u3002"],["+",0,4,"\u5355\u5f20\u5238\u6700\u591a\u51cf\u514d 30 \u5143\u3002"],["+",0,5,""],["+",0,6,"## \u6ce8\u610f"],["+",0,7,""],["+",0,8,"\u9000\u6b3e\u6309\u5b9e\u9645\u652f\u4ed8\u91d1\u989d\u8ba1\u7b97\u3002"]],"reason":"","mode":"","partial":false},{"path":"legacy/discount.py","status":"D","test":false,"plus":0,"minus":2,"rows":[["h",0,0,"@@ -1,2 +0,0 @@"],["-",1,0,"def discount(price, rate):"],["-",2,0,"    return price * rate // 100"]],"reason":"","mode":"","partial":false},{"path":"tests/test_coupons.py","status":"A","test":true,"plus":17,"minus":0,"rows":[["h",0,0,"@@ -0,0 +1,17 @@"],["+",0,1,"from unittest import TestCase"],["+",0,2,"from checkout.coupons import Coupon, coupon_discount"],["+",0,3,""],["+",0,4,""],["+",0,5,"class TestCoupon(TestCase):"],["+",0,6,"    def test_cap(self):"],["+",0,7,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,8,"        self.assertEqual(coupon_discount(50000, coupon), 3000)"],["+",0,9,""],["+",0,10,"    def test_threshold(self):"],["+",0,11,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,12,"        self.assertEqual(coupon_discount(14999, coupon), 0)"],["+",0,13,"        self.assertEqual(coupon_discount(15000, coupon), 2250)"],["+",0,14,""],["+",0,15,"    def test_negative_rate(self):"],["+",0,16,"        coupon = Coupon(\"INVALID\", -10)"],["+",0,17,"        self.assertEqual(coupon_discount(10000, coupon), 0)"]],"reason":"","mode":"","partial":false}],"checks":[{"time":"2026-12-19T11:53:00+09:00","end":"2026-12-19T11:53:00+09:00","name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"state":"current","criterion":"AC-03","id":"demo-3","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:52:00+09:00","end":"2026-12-19T11:52:00+09:00","name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"state":"current","criterion":"AC-02","id":"demo-2","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:51:00+09:00","end":"2026-12-19T11:51:00+09:00","name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"state":"current","criterion":"AC-01","id":"demo-1","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0}],"id":"demo-0.1","demo":true,"title":"\u4f18\u60e0\u5238\u7ed3\u7b97 \u00b7 \u4ea4\u4ed8\u9a8c\u6536","criteria":[{"id":"AC-01","kind":"unittest","title":"\u5355\u5f20\u4f18\u60e0\u5238\u6700\u591a\u62b5\u6263 30 \u5143","result":{"name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"time":"2026-12-19T11:51:00+09:00","ran":1,"skipped":0,"id":"demo-1"},"status":"ready"},{"id":"AC-02","kind":"unittest","title":"\u5546\u54c1\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u5dee 1 \u5206\u4e0d\u53ef\u7528","result":{"name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"time":"2026-12-19T11:52:00+09:00","ran":1,"skipped":0,"id":"demo-2"},"status":"ready"},{"id":"AC-03","kind":"unittest","title":"\u8d1f\u6298\u6263\u7387\u4e0d\u5e94\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0","result":{"name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"time":"2026-12-19T11:53:00+09:00","ran":1,"skipped":0,"id":"demo-3"},"status":"failed"},{"id":"AC-04","kind":"manual","title":"\u7ed3\u7b97\u9875\u5206\u522b\u5c55\u793a\u5546\u54c1\u91d1\u989d\u3001\u8fd0\u8d39\u548c\u4f18\u60e0\u91d1\u989d","status":"manual"}],"revision":"DEMO-010"}</script>
+<script type="application/json" id="report">{"workspace":"demo","project":"cedar-shop","branch":"feat/coupon-limit","base":"\u4f18\u60e0\u5238\u6539\u9020\u524d","detail":"\u6f14\u793a\u5feb\u7167","head":"6a34d12b","time":"2026-12-19T12:00:00+09:00","files":[{"path":"checkout/coupons.py","status":"M","test":false,"plus":8,"minus":3,"rows":[["h",0,0,"@@ -6,15 +6,20 @@"],[" ",6,6,"class Coupon:"],[" ",7,7,"    code: str"],[" ",8,8,"    percent: int"],["+",0,9,"    minimum: int = 0"],["+",0,10,"    max_discount: int | None = None"],[" ",9,11,""],[" ",10,12,""],[" ",11,13,"def coupon_discount(subtotal: int, coupon: Coupon) -\u003e int:"],["-",12,0,"    \"\"\"\u8ba1\u7b97\u4f18\u60e0\u91d1\u989d\u3002\"\"\""],["-",13,0,"    if subtotal \u003c= 0:"],["+",0,14,"    \"\"\"\u8fbe\u5230\u8d77\u7528\u95e8\u69db\u540e\uff0c\u6309\u4f18\u60e0\u5238\u4e0a\u9650\u8ba1\u7b97\u62b5\u6263\u91d1\u989d\u3002\"\"\""],["+",0,15,"    if subtotal \u003c coupon.minimum or subtotal \u003c= 0:"],[" ",14,16,"        return 0"],[" ",15,17,""],[" ",16,18,"    discount = subtotal * coupon.percent // 100"],["-",17,0,"    return discount"],["+",0,19,"    if coupon.max_discount is not None:"],["+",0,20,"        discount = min(discount, coupon.max_discount)"],["+",0,21,""],["+",0,22,"    return min(discount, subtotal)"],[" ",18,23,""],[" ",19,24,""],[" ",20,25,"def total_due(subtotal: int, coupon: Coupon) -\u003e int:"]],"reason":"","mode":"","partial":false},{"path":"checkout/orders.py","status":"M","test":false,"plus":5,"minus":2,"rows":[["h",0,0,"@@ -1,6 +1,9 @@"],[" ",1,1,"from .coupons import total_due"],[" ",2,2,""],[" ",3,3,""],["-",4,0,"def order_total(items, coupon):"],["+",0,4,"def order_total(items, coupon, shipping=0):"],["+",0,5,"    \"\"\"\u8fd0\u8d39\u5355\u72ec\u7ed3\u7b97\uff0c\u4e0d\u53c2\u4e0e\u4f18\u60e0\u3002\"\"\""],[" ",5,6,"    amount = sum(items)"],["-",6,0,"    return total_due(amount, coupon)"],["+",0,7,"    if not coupon:"],["+",0,8,"        return amount + shipping"],["+",0,9,"    return total_due(amount, coupon) + shipping"]],"reason":"","mode":"","partial":false},{"path":"config/defaults.json","status":"M","test":false,"plus":3,"minus":1,"rows":[["h",0,0,"@@ -1,4 +1,6 @@"],[" ",1,1,"{"],[" ",2,2,"  \"currency\": \"CNY\","],["-",3,0,"  \"discount\": 10"],["+",0,3,"  \"discount\": 15,"],["+",0,4,"  \"minimum\": 15000,"],["+",0,5,"  \"max_discount\": 3000"],[" ",4,6,"}"]],"reason":"","mode":"","partial":false},{"path":"docs/coupons.md","status":"M","test":false,"plus":6,"minus":1,"rows":[["h",0,0,"@@ -1,3 +1,8 @@"],[" ",1,1,"# \u4f18\u60e0\u5238"],[" ",2,2,""],["-",3,0,"\u8ba2\u5355\u6309\u6574\u5355\u6bd4\u4f8b\u62b5\u6263\u3002"],["+",0,3,"\u8ba2\u5355\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u8fd0\u8d39\u4e0d\u8ba1\u5165\u95e8\u69db\u3002"],["+",0,4,"\u5355\u5f20\u5238\u6700\u591a\u51cf\u514d 30 \u5143\u3002"],["+",0,5,""],["+",0,6,"## \u6ce8\u610f"],["+",0,7,""],["+",0,8,"\u9000\u6b3e\u6309\u5b9e\u9645\u652f\u4ed8\u91d1\u989d\u8ba1\u7b97\u3002"]],"reason":"","mode":"","partial":false},{"path":"legacy/discount.py","status":"D","test":false,"plus":0,"minus":2,"rows":[["h",0,0,"@@ -1,2 +0,0 @@"],["-",1,0,"def discount(price, rate):"],["-",2,0,"    return price * rate // 100"]],"reason":"","mode":"","partial":false},{"path":"tests/test_coupons.py","status":"A","test":true,"plus":17,"minus":0,"rows":[["h",0,0,"@@ -0,0 +1,17 @@"],["+",0,1,"from unittest import TestCase"],["+",0,2,"from checkout.coupons import Coupon, coupon_discount"],["+",0,3,""],["+",0,4,""],["+",0,5,"class TestCoupon(TestCase):"],["+",0,6,"    def test_cap(self):"],["+",0,7,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,8,"        self.assertEqual(coupon_discount(50000, coupon), 3000)"],["+",0,9,""],["+",0,10,"    def test_threshold(self):"],["+",0,11,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,12,"        self.assertEqual(coupon_discount(14999, coupon), 0)"],["+",0,13,"        self.assertEqual(coupon_discount(15000, coupon), 2250)"],["+",0,14,""],["+",0,15,"    def test_negative_rate(self):"],["+",0,16,"        coupon = Coupon(\"INVALID\", -10)"],["+",0,17,"        self.assertEqual(coupon_discount(10000, coupon), 0)"]],"reason":"","mode":"","partial":false}],"checks":[{"time":"2026-12-19T11:53:00+09:00","end":"2026-12-19T11:53:00+09:00","name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"state":"current","criterion":"AC-03","id":"demo-3","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:52:00+09:00","end":"2026-12-19T11:52:00+09:00","name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"state":"current","criterion":"AC-02","id":"demo-2","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:51:00+09:00","end":"2026-12-19T11:51:00+09:00","name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"state":"current","criterion":"AC-01","id":"demo-1","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0}],"id":"demo-0.1","demo":true,"title":"\u4f18\u60e0\u5238\u7ed3\u7b97 \u00b7 \u4ea4\u4ed8\u9a8c\u6536","criteria":[{"id":"AC-01","kind":"unittest","title":"\u5355\u5f20\u4f18\u60e0\u5238\u6700\u591a\u62b5\u6263 30 \u5143","result":{"name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"time":"2026-12-19T11:51:00+09:00","ran":1,"skipped":0,"id":"demo-1"},"status":"ready","evidenceKey":"demo-evidence-1"},{"id":"AC-02","kind":"unittest","title":"\u5546\u54c1\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u5dee 1 \u5206\u4e0d\u53ef\u7528","result":{"name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"time":"2026-12-19T11:52:00+09:00","ran":1,"skipped":0,"id":"demo-2"},"status":"ready","evidenceKey":"demo-evidence-2"},{"id":"AC-03","kind":"unittest","title":"\u8d1f\u6298\u6263\u7387\u4e0d\u5e94\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0","result":{"name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"time":"2026-12-19T11:53:00+09:00","ran":1,"skipped":0,"id":"demo-3"},"status":"failed","evidenceKey":"demo-evidence-3"},{"id":"AC-04","kind":"manual","title":"\u7ed3\u7b97\u9875\u5206\u522b\u5c55\u793a\u5546\u54c1\u91d1\u989d\u3001\u8fd0\u8d39\u548c\u4f18\u60e0\u91d1\u989d","status":"manual","evidenceKey":"demo-evidence-4"}],"revision":"DEMO-010"}</script>
 <script>"use strict";
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("report").textContent),
@@ -2777,6 +2778,7 @@ function acceptanceLines() {
   for (const r of items()) {
     const a = ann(r);
     out.push("- " + md(lineFor(r)));
+    if (a.previous) out.push("  - 上轮退回 " + md(a.previous));
     if (a.note) out.push("  - 验收说明 " + md(a.note));
     if (a.evidence) out.push("  - 观察记录 " + md(a.evidence));
     if (a.photo) out.push("  - 有附图，请查看验收页。");
@@ -2798,8 +2800,13 @@ function followUps() {
     );
 }
 function feedback() {
+  if (boardState().lastPacket === "edited") {
+    boardState().lastPacket = newRevision().slice(0, 24);
+    dirty();
+  }
   return {
     schema: "doneack-review/1",
+    packet: boardState().lastPacket,
     revision: plan().revision,
     title: plan().title,
     votes: Object.fromEntries(
@@ -2927,6 +2934,7 @@ function renderBoard() {
             ? "人工检查"
             : "命令检查") +
         (ann(r).photo ? " · 附图" : "") +
+        (ann(r).previous ? " · 上轮退回" : "") +
         "</small><b>" +
         esc(r.title) +
         "</b></span>" +
@@ -2978,6 +2986,10 @@ function inspect(r) {
     "</div><h2>" +
     esc(r.title) +
     "</h2>" +
+    (a.previous
+      ? '<div class="proof danger"><b>上轮退回 · 仅内部可见</b><p class="observedText">' +
+        esc(a.previous) + "</p></div>"
+      : "") +
     '<div class="proof ' +
     (issue ? "danger" : "") +
     '"><div>' +
@@ -3099,7 +3111,79 @@ function inspect(r) {
   $("reject").onclick = () => decide("rework");
   $("resetVote").onclick = () => decide("pending");
 }
+function saveRound() {
+  const rows = items().map((r) => ({
+    id: r.id,
+    title: r.title,
+    kind: r.kind,
+    key: r.evidenceKey,
+    evidence: ann(r).evidence || "",
+    photo: ann(r).photo || "",
+    previous: verdict(r) === "rework" ? ann(r).note : "",
+  }));
+  download("DoneAck.round.json", JSON.stringify({
+    schema: "doneack-round/1", workspace: data.workspace, rows,
+  }), "application/json");
+}
+
+function startRound(annotations) {
+  const returned = items().findIndex((r) => annotations[r.id]?.previous);
+  dialog(
+    "开始新一轮验收",
+    "<p>将替换本轮的观察、截图和决定。所有项目都要重新确认，原回执请另行保存。</p>" +
+      "<p>上轮退回 " + Object.values(annotations).filter((a) => a.previous).length +
+      " 项，保留 " + Object.values(annotations).filter((a) => a.evidence || a.photo).length +
+      " 项观察或截图。请复核后再发给验收人。</p>",
+    [
+      ["取消", () => modal.close()],
+      ["开始复验", () => {
+        if (custom) custom.revision = newRevision();
+        boardState().lastPacket = "edited";
+        boardState().annotations = annotations;
+        view = "all";
+        index = Math.max(0, returned);
+        dirty();
+        modal.close();
+        renderBoard();
+      }, "primary"],
+    ],
+  );
+}
+
+$("previousRound").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || custom) return;
+  try {
+    if (file.size > 5 * 1024 * 1024) throw Error("复验文件过大。");
+    const saved = JSON.parse(await file.text());
+    if (!modal.open || !$("saveRound") || custom) return;
+    if (saved.schema !== "doneack-round/1" || saved.workspace !== data.workspace ||
+        !Array.isArray(saved.rows) || saved.rows.length > 80)
+      throw Error("请选择本仓库上轮保存的 .round.json 文件。");
+    const next = {};
+    let size = 0;
+    for (const r of items()) {
+      const old = saved.rows.find((v) => v.id === r.id);
+      if (!old || old.title !== r.title || old.kind !== r.kind) continue;
+      const { previous, evidence, photo } = old;
+      if (![previous, evidence].every((s) => typeof s === "string" && s.length <= 1600) ||
+          typeof photo !== "string" || (photo && !validPhoto(photo)) ||
+          (size += photo.length) > 2800000)
+        throw Error("上轮记录格式无效。");
+      next[r.id] = { previous, decision: "pending" };
+      if (r.evidenceKey && r.evidenceKey === old.key)
+        Object.assign(next[r.id], { evidence, photo });
+    }
+    if (!Object.keys(next).length) throw Error("两轮没有可匹配的验收项。");
+    startRound(next);
+  } catch (err) {
+    if ($("importStatus")) text("importStatus", err.message);
+  }
+};
+
 function operations() {
+  if (fileBusy) return toast("请等待截图处理完成");
   dialog(
     "回执与清单",
     '<p>JSON 回执记录每一项的决定和说明。对方可以在独立验收页下载回执，再发回给你。</p><p>只接收同一版的回执。导入会替换当前决定和验收说明，保留观察记录和截图。请先保存需要保留的旧回执。</p><p>清单仅含需求定义，不含验收结果。</p><p id="importStatus" role="status"></p>',
@@ -3155,6 +3239,19 @@ function operations() {
       ],
     ],
   );
+  $("body").insertAdjacentHTML("beforeend",
+    '<h3>返工复验</h3>' + (custom
+      ? '<p>保留观察和截图，记录退回原因。建议先保存草稿。</p><button class="basic" id="retry">新一轮验收</button>'
+      : '<p>先保存本轮，再在新报告中读取。仅保留跟踪内容与执行记录未变的观察和截图。文件含内部意见，请保存在仓库外，勿发给客户。</p><button class="basic" id="saveRound">保存本轮记录</button> <button class="basic" id="loadRound">读取上轮记录</button>'));
+  if (custom) {
+    $("retry").onclick = () => startRound(Object.fromEntries(items().map((r) => [
+      r.id, { evidence: ann(r).evidence, photo: ann(r).photo,
+        previous: verdict(r) === "rework" ? ann(r).note : "", decision: "pending" },
+    ])));
+  } else {
+    $("saveRound").onclick = saveRound;
+    $("loadRound").onclick = () => $("previousRound").click();
+  }
 }
 function validateReply(payload) {
   if (
@@ -3165,9 +3262,8 @@ function validateReply(payload) {
   )
     throw Error("回执与当前版本不符，请检查项目和验收记录。");
   if (
-    payload.packet &&
     boardState().lastPacket &&
-    payload.packet !== boardState().lastPacket
+    (boardState().lastPacket === "edited" || payload.packet !== boardState().lastPacket)
   )
     throw Error("验收页已经更新，请使用最近导出的页面重新验收。");
   const out = {};
@@ -3224,6 +3320,14 @@ $("receive").onchange = async (e) => {
     if ($("importStatus")) text("importStatus", err.message);
   }
 };
+function validPhoto(photo) {
+  return /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo);
+}
+function newRevision() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+    v.toString(16).padStart(2, "0"),
+  ).join("");
+}
 function restoreDraft(draft) {
   const valid = (s, n) => typeof s === "string" && s.length <= n;
   const bad = () => {
@@ -3262,19 +3366,19 @@ function restoreDraft(draft) {
       kind: "manual",
     });
     const a = draft.annotations?.[id] || {};
-    const { note = "", evidence = "", photo = "", decision = "pending" } = a;
+    const { note = "", evidence = "", photo = "", decision = "pending", previous = "" } = a;
     if (
-      !valid(note, 1600) ||
+      !valid(note, 1600) || !valid(previous, 1600) ||
       !valid(evidence, 1600) ||
       !valid(photo, 2800000) ||
-      (photo && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo)) ||
+      (photo && !validPhoto(photo)) ||
       (size += photo.length) > 2800000 ||
       typeof decision !== "string" ||
       !Object.hasOwn(decisions, decision) ||
       (decision !== "pending" && !note.trim())
     )
       bad();
-    clean.annotations[id] = { note, evidence, photo, decision };
+    clean.annotations[id] = { note, evidence, photo, decision, previous };
   }
   return clean;
 }
@@ -3366,10 +3470,7 @@ function newBoard(setup = false) {
           result.criteria.forEach((i) => (i.status = "manual"));
           activate({
             ...result,
-            revision: Array.from(
-              crypto.getRandomValues(new Uint8Array(16)),
-              (v) => v.toString(16).padStart(2, "0"),
-            ).join(""),
+            revision: newRevision(),
             annotations: {},
           });
         },
@@ -3583,9 +3684,7 @@ function clientPacket() {
     revision: plan().revision,
     title: plan().title,
     demo: !custom && data.demo,
-    packet: Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) =>
-      v.toString(16).padStart(2, "0"),
-    ).join(""),
+    packet: newRevision().slice(0, 24),
     items: items().map((r) => ({
       id: r.id,
       title: r.title,
@@ -3647,5 +3746,7 @@ $("share").onclick = () => {
 };
 changeTab(items().length > 0);
 renderBoard();
+if (data.demo && location.hash === "#new") newBoard();
+if (location.hash === "#logs") $("evidence").click();
 </script>
 </body></html>

@@ -1,0 +1,619 @@
+"""Local desktop workspace. Browser documents remain standalone and offline."""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import os
+import shlex
+import sys
+import tempfile
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import webbrowser
+
+from . import VERSION, acceptance, cli, core
+
+INK, MUTED, BG, EDGE = "#182e3e", "#586e7e", "#f3f6f8", "#dce5ea"
+TEAL, MINT, NAV, WHITE = "#05755f", "#ddf5ec", "#112936", "#ffffff"
+WARN = "#a44821"
+FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "sans-serif"
+KINDS = {"manual": "人工检查", "unittest": "Python 测试", "command": "命令检查"}
+STATUS = {"manual": "待人工确认", "ready": "证据就绪", "stale": "需重新验证",
+          "failed": "执行失败", "missing": "缺少记录"}
+PAGES = ["工作台", "验收清单", "任务快照", "执行检查", "审查报告", "回执复核"]
+
+
+def font(size=14, bold=False):
+    return FONT, -size, "bold" if bold else "normal"
+
+
+def panel(parent, color=None, pad=0, border=False, **pack):
+    f = tk.Frame(parent, bg=color or parent["bg"], padx=pad, pady=pad,
+                 highlightthickness=int(border), highlightbackground=EDGE)
+    pack.setdefault("fill", "x")
+    f.pack(**pack)
+    return f
+
+
+def label(parent, value, size=14, color=INK, bold=False, **pack):
+    item = tk.Label(parent, text=value, anchor="w", justify="left", fg=color,
+                    bg=parent["bg"], font=font(size, bold), padx=0, pady=0)
+    pack.setdefault("anchor", "w")
+    item.pack(**pack)
+    return item
+
+
+def button(parent, text, action, primary=False, side="left", **pack):
+    color = TEAL if primary else "#e7eef2"
+    hover = "#005b49" if primary else "#d9e6ec"
+    fg = WHITE if primary else INK
+    b = tk.Button(parent, text=text, command=action, relief="flat", bd=0,
+                  cursor="hand2", bg=color, fg=fg, activebackground=hover,
+                  activeforeground=fg, font=font(14, True), padx=16, pady=8)
+    b.bind("<Enter>", lambda _: b.configure(bg=hover))
+    b.bind("<Leave>", lambda _: b.configure(bg=color))
+    b.pack(side=side, **pack)
+    return b
+
+
+def field(parent, title, value="", width=26):
+    label(parent, title, 13, MUTED, pady=(0, 6))
+    entry = ttk.Entry(parent, font=font(15), width=width)
+    entry.insert(0, value)
+    entry.pack(fill="x")
+    return entry
+
+
+def combo(parent, values, width=22):
+    box = ttk.Combobox(parent, values=values, state="readonly", width=width, font=font())
+    box.current(0)
+    box.pack(fill="x")
+    return box
+
+
+def table(parent, columns, rows, height=6):
+    wrap = panel(parent, fill="both", expand=True, pady=(12, 0))
+    tree = ttk.Treeview(wrap, columns=list(columns), show="headings", height=height,
+                        selectmode="browse")
+    scroll = ttk.Scrollbar(wrap, command=tree.yview)
+    tree.configure(yscrollcommand=scroll.set)
+    scroll.pack(side="right", fill="y")
+    tree.pack(fill="both", expand=True)
+    for name, width in columns.items():
+        tree.heading(name, text=name, anchor="w")
+        tree.column(name, width=abs(width), stretch=width > 0, anchor="w")
+    tree.tag_configure("issue", foreground=WARN)
+    tree.tag_configure("ready", foreground=TEAL)
+    for i, row in enumerate(rows):
+        tag = "issue" if row[-1] in ("缺少记录", "需重新验证", "执行失败", "需返工") else (
+            "ready" if row[-1] in ("证据就绪", "已接受") else "")
+        tree.insert("", "end", iid=str(i), values=row, tags=(tag,))
+
+    def details(_):
+        if not tree.selection():
+            return
+        values = rows[selected(tree)]
+        messagebox.showinfo("查看详情", "\n\n".join(f"{k}  ·  {v}" for k, v in zip(columns, values)))
+
+    tree.bind("<Double-1>", details)
+    tree.bind("<Return>", details)
+    return tree
+
+
+def selected(tree):
+    if not tree.selection():
+        raise core.LensError("请先在列表中选择一行。")
+    return int(tree.selection()[0])
+
+
+def illustration(parent):
+    c = tk.Canvas(parent, width=278, height=174, highlightthickness=0, bg=parent["bg"])
+    c.pack(side="right")
+    for x in range(10, 276, 17):
+        for y in range(9, 174, 17):
+            c.create_oval(x, y, x+2, y+2, fill="#acdcca", outline="")
+    for x, y, color in [(101, 28, "#80cdb7"), (88, 20, "#b4e6d7"), (75, 12, WHITE)]:
+        c.create_rectangle(x, y, x+110, y+131, fill=color, outline="#56ac95", width=2)
+    c.create_rectangle(89, 27, 126, 32, fill=TEAL, outline="")
+    for n, length in enumerate([53, 40, 55, 34]):
+        y = 51 + n*23
+        c.create_oval(89, y-5, 101, y+7, fill=MINT, outline="")
+        c.create_line(91, y, 94, y+3, 99, y-3, width=2, fill=TEAL)
+        c.create_line(109, y+1, 109+length, y+1, width=4, fill="#badacf", capstyle="round")
+    c.create_oval(149, 82, 225, 158, fill=TEAL, outline=parent["bg"], width=5)
+    c.create_line(170, 119, 182, 131, 204, 108, width=6, fill=WHITE, capstyle="round")
+    for x, y, r in [(49, 78, 8), (225, 32, 6), (240, 58, 3)]:
+        c.create_polygon(x-r, y, x-2, y-2, x, y-r, x+2, y-2, x+r, y, x+2, y+2,
+                         x, y+r, x-2, y+2, fill="#29997c")
+
+
+def demo_path():
+    path = Path(__file__).resolve().parents[1] / "examples" / "DoneAck-Demo.html"
+    if not path.is_file():
+        path = Path(sys.prefix) / "share" / "doneack" / path.name
+    if not path.is_file():
+        raise core.LensError("找不到离线示例，请解压完整的 DoneAck 安装包。")
+    return path
+
+
+def open_page(path, suffix=""):
+    if not webbrowser.open(path.as_uri() + suffix):
+        raise core.LensError(f"无法启动默认浏览器，请手动打开 {path}")
+
+
+class Workspace:
+    def __init__(self, window):
+        self.window = window
+        window.title("DoneAck   ·   验收工作台")
+        window.geometry(f"{min(1150, window.winfo_screenwidth()-40)}x{min(760, window.winfo_screenheight()-85)}")
+        window.minsize(930, 620)
+        window.configure(bg=BG)
+        window.report_callback_exception = lambda _, e, tb: self.error(e)
+        style = ttk.Style(window)
+        style.theme_use("clam")
+        style.configure(".", font=font(), bordercolor=EDGE, lightcolor=EDGE, darkcolor=EDGE)
+        style.configure("Treeview", rowheight=38, background=WHITE, fieldbackground=WHITE)
+        style.configure("Treeview.Heading", background="#edf3f5", foreground=MUTED,
+                        padding=8, font=font(13, True), relief="flat")
+        style.map("Treeview", background=[("selected", MINT)], foreground=[("selected", TEAL)])
+        style.configure("TEntry", padding=8)
+        style.configure("TCombobox", padding=7)
+        style.map("TCombobox", fieldbackground=[("readonly", WHITE)])
+        style.configure("Horizontal.TProgressbar", background=TEAL, troughcolor=EDGE)
+        window.option_add("*TCombobox*Listbox.font", font())
+        self.root = None
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.busy = False
+        self.draft = None
+        self.output = ""
+        self.nav = panel(window, NAV, side="left", fill="y")
+        self.nav.configure(width=208)
+        self.nav.pack_propagate(False)
+        brand = panel(self.nav, padx=23, pady=(28, 35))
+        mark = tk.Canvas(brand, width=34, height=34, bg=NAV, highlightthickness=0)
+        mark.pack(side="left", padx=(0, 9))
+        mark.create_polygon(17, 0, 33, 9, 33, 25, 17, 34, 1, 25, 1, 9, fill="#61e1b9")
+        mark.create_line(9, 16, 15, 22, 25, 11, fill=NAV, width=3, capstyle="round")
+        label(brand, "Done", 23, WHITE, True, side="left")
+        label(brand, "Ack", 23, "#61e1b9", True, side="left")
+        label(self.nav, "项目空间", 12, "#93acb9", padx=26, pady=(0, 9))
+        self.tabs = []
+        for i, name in enumerate(PAGES):
+            b = tk.Button(self.nav, text=f"  0{i+1}     {name}", anchor="w", relief="flat",
+                          bd=0, font=font(15, True), padx=10, pady=11, cursor="hand2",
+                          command=lambda i=i: self.show(i), activebackground="#214858",
+                          activeforeground=WHITE)
+            b.pack(fill="x", padx=13, pady=2)
+            self.tabs.append(b)
+        label(self.nav, "DoneAck   /   " + VERSION, 12, "#98b1bc", side="bottom", padx=24, pady=22)
+        bottom = panel(self.nav, side="bottom", padx=14)
+        button(bottom, "＋  独立人工验收", lambda: open_page(demo_path(), "#new"),
+               True, side="top", fill="x")
+        self.main = panel(window, fill="both", expand=True)
+        self.show(0)
+
+    def error(self, exc):
+        messagebox.showerror("未完成操作", str(exc), parent=self.window)
+
+    def run(self, caption, task, done):
+        if self.busy:
+            return
+        self.busy = True
+        wait = tk.Frame(self.window, bg=BG)
+        wait.place(x=0, y=0, relwidth=1, relheight=1)
+        wait.lift()
+        wait.grab_set()
+        wait.focus_set()
+        label(wait, caption, 19, TEAL, True, anchor="center", pady=(230, 20))
+        bar = ttk.Progressbar(wait, mode="indeterminate", length=260)
+        bar.pack()
+        bar.start(12)
+        future = self.pool.submit(task)
+
+        def finish():
+            if not future.done():
+                self.window.after(60, finish)
+                return
+            bar.stop()
+            wait.destroy()
+            self.busy = False
+            done(future.result())
+
+        self.window.after(60, finish)
+
+    def choose(self, path=None, page=0):
+        path = path or filedialog.askdirectory(title="选择本地 Git 仓库", mustexist=True)
+        if not path:
+            return
+
+        def load():
+            try:
+                root = core.repo_root(path)
+            except FileNotFoundError:
+                raise core.LensError("未找到 Git。请安装 Git 后重启，或使用独立人工验收。")
+            return root, core.review(root), core.snapshots(root)
+
+        def loaded(result):
+            root, report, snaps = result
+            if root != self.root or report["criteria"]:
+                self.draft = None
+            if root != self.root:
+                self.output = ""
+            self.root, self.report, self.snaps = result
+            self.show(page)
+
+        self.run("正在读取工作区…", load, loaded)
+
+    def show(self, page):
+        if self.busy:
+            return
+        if not self.root and page:
+            self.choose(page=page)
+            return
+        self.page = page
+        for i, item in enumerate(self.tabs):
+            item.configure(bg="#234b52" if i == page else NAV,
+                           fg="#72ebc7" if i == page else "#ccdae2")
+        for widget in self.main.winfo_children():
+            widget.destroy()
+        head = panel(self.main, WHITE, pad=17)
+        label(head, "●  本地模式", 13, TEAL, True, side="left", padx=(11, 16))
+        button(head, "切换项目" if self.root else "选择项目", self.choose, side="right")
+        if self.root:
+            button(head, "刷新", lambda: self.choose(self.root, page), side="right", padx=8)
+            label(head, str(self.root), 13, MUTED, side="left", fill="x", expand=True).configure(anchor="e")
+        else:
+            label(head, "所有数据仅保存在本机", 13, MUTED, side="left")
+        self.body = panel(self.main, padx=30, pady=(21, 25), fill="both", expand=True)
+        heading = panel(self.body, pady=(0, 17))
+        label(heading, PAGES[page], 25, INK, True, side="left")
+        if self.root:
+            label(heading, f'{self.report["branch"]}   /   {self.report["head"] or "暂无提交"}',
+                  13, MUTED, side="right")
+        [self.overview, self.checklist, self.snapshots, self.checks,
+         self.reports, self.receipts][page]()
+
+    def card(self, **pack):
+        return panel(self.body, WHITE, pad=20, border=True, **pack)
+
+    def overview(self):
+        if not self.root:
+            hero = panel(self.body, MINT, pad=24)
+            hero.configure(pady=12)
+            illustration(hero)
+            label(hero, "从一次交付开始", 26, "#104b41", True, pady=(11, 9))
+            label(hero, "对照需求查看改动与证据，逐项接受或退回。", 15, "#35685e")
+            row = panel(hero, pady=(26, 3))
+            button(row, "打开 Git 项目   →", self.choose, True)
+            button(row, "体验示例", lambda: open_page(demo_path()), padx=10)
+            label(self.body, "快速开始", 18, INK, True, pady=(21, 10))
+            cards = panel(self.body, expand=True, fill="both")
+            for n, (name, desc, link, action) in enumerate([
+                ("制定验收清单", "选择仓库，为每条需求\n指定验证方式。", "配置清单", lambda: self.show(1)),
+                ("运行项目检查", "关联本地测试或构建命令，\n查看执行结果。", "选择检查", lambda: self.show(3)),
+                ("独立人工验收", "无需 Git。添加需求和截图，\n导出离线验收页。", "新建验收", lambda: open_page(demo_path(), "#new")),
+            ]):
+                cards.columnconfigure(n, weight=1, uniform="start")
+                cards.rowconfigure(0, weight=1)
+                card = tk.Frame(cards, bg=WHITE, padx=16, pady=13, highlightthickness=1, highlightbackground=EDGE)
+                card.grid(row=0, column=n, sticky="nsew", padx=(0 if not n else 7, 0 if n==2 else 7))
+                label(card, ["PLAN", "CHECK", "REVIEW"][n], 12, TEAL, True)
+                label(card, name, 17, INK, True, pady=(8, 5))
+                button(card, link + "  →", action, side="bottom", anchor="w")
+                label(card, desc, 14, MUTED)
+            return
+        r = self.report
+        info = self.card()
+        button(info, "打开验收报告   →", self.generate, True, side="right")
+        label(info, r["title"], 21, INK, True, fill="x")
+        label(info, "HEAD → 工作区     ·     最近读取 " + r["time"][11:19], 13, MUTED, pady=(5, 0))
+        stats = panel(self.body, pady=16)
+        rows = r["criteria"]
+        blocked = sum(x["status"] not in ("manual", "ready") for x in rows)
+        for i, (title, number) in enumerate([("变更文件", len(r["files"])), ("验收项", len(rows)),
+                                             ("证据就绪", sum(x["status"] == "ready" for x in rows)),
+                                             ("证据阻塞", blocked)]):
+            stats.columnconfigure(i, weight=1, uniform="stats")
+            cell = tk.Frame(stats, bg=WHITE, padx=16, pady=12, highlightbackground=EDGE, highlightthickness=1)
+            cell.grid(row=0, column=i, sticky="ew", padx=(0 if not i else 6, 0 if i==3 else 6))
+            label(cell, title, 13, MUTED)
+            label(cell, str(number), 25, [INK, INK, TEAL, WARN if blocked else INK][i], True)
+        card = self.card(fill="both", expand=True)
+        header = panel(card)
+        label(header, "验收项与证据", 17, INK, True, side="left")
+        if rows:
+            button(header, "执行检查", lambda: self.show(3), side="right")
+            table(card, {"编号": -95, "验收标准": 230, "验证方式": -112, "当前状态": -115},
+                  [(x["id"], x["title"], KINDS[x["kind"]], STATUS[x["status"]]) for x in rows], 3)
+        else:
+            label(card, "尚未创建验收清单。你可以先查看代码变更，或为项目约定验收标准。", 14, MUTED, pady=18)
+            button(card, "＋ 创建清单", lambda: self.show(1), True, side="top", anchor="w")
+
+    def checklist(self):
+        if self.draft is None:
+            self.draft = [
+                {k: v for k, v in row.items() if k in ("id", "kind", "title", "watch")}
+                for row in self.report["criteria"]
+            ]
+            self.title = tk.StringVar(value=self.report["title"])
+        rows = self.draft
+        existing = bool(self.report["criteria"])
+        card = self.card(fill="both", expand=True)
+        label(card, "清单名称", 13, MUTED, pady=(0, 5))
+        ttk.Entry(card, textvariable=self.title, font=font(15)).pack(fill="x")
+        actions = panel(card, side="bottom", pady=(15, 0))
+        label(card, "原清单受保护。修改仅可另存到仓库外，手动替换后请刷新。" if existing else
+              "创建时仅写入新的 doneack.json。建议每项只描述一个可验证的结果。",
+              13, MUTED, side="bottom", pady=(14, 0))
+        tree = table(card, {"编号": -126, "验收标准": 250, "验证方式": -120, "跟踪范围": 125},
+                     [(r["id"], r["title"], KINDS[r["kind"]], ", ".join(r.get("watch", [])) or "全部文件")
+                      for r in rows])
+        if not rows:
+            label(card, "点击「添加验收项」定义第一条需求", 14, MUTED, anchor="center", pady=6)
+
+        def edit(i=None):
+            used = {r["id"] for r in rows}
+            cid = next(f"AC-{n:02}" for n in range(1, 82) if f"AC-{n:02}" not in used)
+            row = rows[i] if i is not None else {"id": cid, "title": "", "kind": "manual"}
+            pop = tk.Toplevel(self.window, bg=WHITE, padx=24, pady=20)
+            pop.title("编辑验收项" if i is not None else "添加验收项")
+            pop.transient(self.window)
+            pop.geometry(f"+{self.window.winfo_rootx()+210}+{self.window.winfo_rooty()+95}")
+            pop.grab_set()
+            top = panel(pop, pady=(0, 14))
+            ident = field(panel(top, side="left"), "编号", row["id"], 18)
+            right = panel(top, side="right")
+            label(right, "验证方式", 13, MUTED, pady=(0, 6))
+            kind = combo(right, list(KINDS.values()))
+            kind.current(list(KINDS).index(row["kind"]))
+            title = field(pop, "验收标准", row["title"], 51)
+            title.focus_set()
+            label(pop, "跟踪范围（每行一个路径模式，留空跟踪全部文件）", 13, MUTED, pady=(15, 6))
+            paths = tk.Text(pop, height=4, width=50, font=font(), relief="solid", bd=1)
+            paths.insert("1.0", "\n".join(row.get("watch", [])))
+            paths.pack(fill="x")
+
+            def apply():
+                item = dict(id=ident.get().strip(), title=title.get().strip(),
+                            kind=list(KINDS)[kind.current()])
+                watch = [s.strip() for s in paths.get("1.0", "end").splitlines() if s.strip()]
+                if watch:
+                    item["watch"] = watch
+                updated = rows.copy()
+                if i is None:
+                    updated.append(item)
+                else:
+                    updated[i] = item
+                try:
+                    acceptance.validate_plan({"title": "草稿", "criteria": updated})
+                except core.LensError as err:
+                    messagebox.showerror("请检查验收项", str(err), parent=pop)
+                    return
+                self.draft = updated
+                pop.destroy()
+                self.show(1)
+
+            controls = panel(pop, pady=(18, 0))
+            button(controls, "确定", apply, True, side="right")
+            button(controls, "取消", pop.destroy, side="right", padx=10)
+
+        def remove():
+            i = selected(tree)
+            if messagebox.askyesno("移除验收项", f"从草稿移除 {rows[i]['id']}？"):
+                rows.pop(i)
+                self.show(1)
+
+        def save():
+            dest = self.root
+            if existing:
+                folder = filedialog.askdirectory(title="选择仓库外的空目录保存 doneack.json")
+                if not folder:
+                    return
+                dest = Path(folder).resolve()
+                if dest.is_relative_to(self.root):
+                    raise core.LensError("请另选项目外的目录。")
+            if not messagebox.askyesno("确认创建", f"写入 {len(rows)} 个验收项到\n{dest / acceptance.PLAN_NAME}\n不会覆盖已有文件。"):
+                return
+            acceptance.init_plan(dest, {"title": self.title.get().strip(), "criteria": rows})
+            if existing:
+                messagebox.showinfo("已另存", "确认清单内容后，请手动替换项目清单并刷新。")
+            else:
+                self.choose(self.root)
+
+        tree.bind("<Double-1>", lambda _: edit(selected(tree)) if tree.selection() else None)
+        button(actions, "＋ 添加验收项", edit)
+        button(actions, "编辑", lambda: edit(selected(tree)), padx=8)
+        button(actions, "移除", remove)
+        button(actions, "另存清单" if existing else "创建清单", save, True, side="right")
+
+    def snapshots(self):
+        card = self.card()
+        label(card, "保存任务起点", 17, INK, True)
+        label(card, "在修改代码前保存快照，之后可跨提交对比。快照可能包含源码，仅存于本机。", 13, MUTED, pady=(6, 15))
+        row = panel(card)
+        entry = ttk.Entry(row, font=font())
+        entry.insert(0, "任务起点")
+        entry.pack(side="left", fill="x", expand=True, padx=(0, 12))
+
+        def save():
+            name = entry.get()
+            self.run("正在保存快照…", lambda: core.snapshot(self.root, name),
+                     lambda _: self.choose(self.root, 2))
+
+        button(row, "保存快照", save, True)
+        card = self.card(fill="both", expand=True, pady=(16, 0))
+        actions = panel(card, side="bottom", pady=(15, 0))
+        label(card, "历史快照", 17, INK, True)
+        if not self.snaps:
+            label(card, "尚未保存快照。", 14, MUTED, pady=24)
+            return
+        tree = table(card, {"名称": 240, "保存时间": -200, "提交": -135},
+                     [(s["name"], s["time"][:19].replace("T", " "), s["head"][:8] or "暂无提交") for s in self.snaps])
+        tree.selection_set("0")
+
+        def drop():
+            snap = self.snaps[selected(tree)]
+            if messagebox.askyesno("删除快照", f"永久删除「{snap['name']}」的本地快照？\n不会改动 Git 文件。"):
+                core.drop_snapshot(self.root, snap["id"])
+                self.choose(self.root, 2)
+
+        button(actions, "删除所选快照", drop)
+        button(actions, "与工作区对比   →", lambda: self.generate(self.snaps[selected(tree)]["id"]), True, side="right")
+
+    def checks(self):
+        card = self.card()
+        options = [r for r in self.report["criteria"] if r["kind"] != "manual"]
+        options += [dict(id="", title="不关联验收项", kind=k) for k in ("unittest", "command")]
+        label(card, "选择检查项", 13, MUTED, pady=(0, 6))
+        choice = combo(card, [f'{KINDS[r["kind"]]}    {r["id"]}   {r["title"]}' for r in options])
+        inputs = panel(card, pady=14)
+
+        def setup(_=None):
+            result_label.configure(text="需确认后才会执行项目代码", fg=MUTED)
+            for w in inputs.winfo_children():
+                w.destroy()
+            item = options[choice.current()]
+            if item["kind"] == "unittest":
+                folder = field(panel(inputs, side="left", expand=True), "测试目录", "tests", 14)
+                pattern = field(panel(inputs, side="left", padx=10, expand=True), "文件模式", "test*.py", 15)
+                match = field(panel(inputs, side="left", expand=True), "测试名包含（可选）", width=15)
+            else:
+                cmd = field(inputs, "本机命令（无需交互，不支持管道或重定向）")
+                label(inputs, '例如 npm run build。含空格的路径请加双引号，Windows 路径可用 / 。', 12, MUTED, pady=(6, 0))
+
+            def execute():
+                args, unit = [], None
+                if item["kind"] == "unittest":
+                    unit = (folder.get().strip() or "tests", pattern.get().strip() or "test*.py", match.get().strip())
+                    description = "unittest   " + "   ".join(unit)
+                else:
+                    args = shlex.split(cmd.get())
+                    if not args:
+                        raise core.LensError("请输入要执行的命令。")
+                    description = repr(args)
+                if not messagebox.askyesno("确认执行本机代码", f"项目：{self.root}\n检查：{description}\n关联：{item['id'] or '无'}\n\n命令可能修改文件，仅对可信项目执行。继续吗？", default="no"):
+                    return
+
+                def run_check():
+                    with tempfile.TemporaryFile() as log:
+                        code = core.check(self.root, args, criterion=item["id"], unit=unit, log=log)
+                        length = log.tell()
+                        log.seek(max(0, length - 32768))
+                        output = log.read().decode("utf8", errors="replace")
+                    return code, output, core.review(self.root)
+
+                def finished(result):
+                    code, output, self.report = result
+                    self.output = f"{description}  ·  退出码 {code}\n{output}"
+                    show_output()
+                    status = next((r["status"] for r in self.report["criteria"] if r["id"] == item["id"]), None)
+                    result_label.configure(text=STATUS.get(status, f"退出码 {code}"),
+                                           fg=TEAL if status == "ready" else WARN if status or code else MUTED)
+
+                self.run("检查执行中，请等待命令结束…", run_check, finished)
+
+            run_button.configure(command=execute)
+
+        actions = panel(card)
+        run_button = button(actions, "运行检查", None, True)
+        result_label = label(actions, "需确认后才会执行项目代码", 13, MUTED, side="left", padx=14)
+        button(actions, "查看执行记录", lambda: self.generate(suffix="#logs"), side="right")
+        choice.bind("<<ComboboxSelected>>", setup)
+        setup()
+        console = panel(self.body, NAV, pad=15, fill="both", expand=True, pady=(16, 0))
+        label(console, "最近一次输出    /    仅在当前窗口显示末尾 32 KiB", 13, "#9ebcc9", pady=(0, 9))
+        output_box = tk.Text(console, height=4, wrap="char", bg=NAV, fg="#d4f7ed", bd=0,
+                             font=("Consolas", -14), insertbackground=WHITE)
+        output_box.pack(fill="both", expand=True)
+
+        def show_output():
+            output_box.configure(state="normal")
+            output_box.delete("1.0", "end")
+            output_box.insert("end", self.output or "等待执行检查…")
+            output_box.see("end")
+            output_box.configure(state="disabled")
+
+        show_output()
+
+    def generate(self, base="HEAD", suffix=""):
+        def ready(path):
+            if self.page == 4:
+                self.show(4)
+            open_page(path, suffix)
+
+        self.run("正在生成离线报告…", lambda: cli.generate(self.root, base, launch=False),
+                 ready)
+
+    def reports(self):
+        card = self.card()
+        label(card, "生成开发报告", 18, INK, True)
+        label(card, "浏览器中可审查差异、批注、导出客户验收页、导入回执与复验。", 14, MUTED, pady=(6, 12))
+        line = panel(card)
+        button(line, "生成并打开   →", lambda: self.generate(base.get().strip() or "HEAD"), True,
+               side="right", anchor="s")
+        base = field(panel(line, side="left", expand=True, padx=(0, 15)), "对比起点 · 提交或分支（快照请到「任务快照」选择）", "HEAD")
+        card = self.card(fill="both", expand=True, pady=(16, 0))
+        label(card, "本机报告", 17, INK, True)
+        label(card, "开发报告包含源代码。给客户请只发单独导出的验收页。", 13, WARN, pady=(5, 0))
+        paths = sorted((core.home_for(self.root) / "reports").glob("DoneAck-*.html"), reverse=True)
+        if not paths:
+            label(card, "暂无报告。选择对比起点后，点击「生成并打开」。", 14, MUTED, pady=22)
+            return
+        actions = panel(card, side="bottom", pady=(14, 0))
+        tree = table(card, {"报告文件": 360, "大小": -140},
+                     [(p.name, f"{p.stat().st_size / 1024:.1f} KiB") for p in paths], 3)
+        tree.selection_set("0")
+        button(actions, "打开所选报告", lambda: open_page(paths[selected(tree)]), side="right")
+        if sys.platform == "win32":
+            button(actions, "打开报告目录", lambda: os.startfile(paths[0].parent))
+
+    def receipts(self):
+        card = self.card(fill="both", expand=True)
+        label(card, "对照当前代码复核签收结果", 18, INK, True)
+        label(card, "检查 Git 版本、执行证据和每项人工说明。另请在原报告中核对最新页面编号。", 14, MUTED, pady=(7, 17))
+        actions = panel(card)
+        result = panel(card, fill="both", expand=True, pady=(18, 0))
+
+        def verify():
+            path = filedialog.askopenfilename(title="选择 Git 验收回执", filetypes=[("JSON 回执", "*.json")])
+            if not path:
+                return
+            for widget in result.winfo_children():
+                widget.destroy()
+
+            def check():
+                reply = acceptance.read_receipt(Path(path))
+                report = core.review(self.root)
+                verdict = acceptance.evaluate(report, reply)
+                return report, verdict, reply["votes"]
+
+            def display(values):
+                self.report, verdict, votes = values
+                ok = verdict["pass"]
+                label(result, ("复核通过" if ok else "尚未通过") + "   ·   " + Path(path).name,
+                      16, TEAL if ok else WARN, True)
+                rows = []
+                for row in self.report["criteria"]:
+                    cid = row["id"]
+                    vote = votes[cid] if isinstance(votes[cid], dict) else {}
+                    status = "需返工" if vote.get("decision") == "rework" else "待确认"
+                    if not any(s.startswith(cid + " ") for s in verdict["blockers"]):
+                        status = "已接受"
+                    rows.append((cid, row["title"], STATUS[row["status"]], vote.get("note", ""), status))
+                label(result, "双击任意行查看完整验收说明。", 13, MUTED, pady=(5, 0))
+                table(result, {"编号": -90, "标准": 150, "证据": -115, "验收说明": 130, "决定": -94}, rows)
+
+            self.run("正在重新核对代码与回执…", check, display)
+
+        button(actions, "选择 JSON 回执", verify, True)
+        button(actions, "打开审查报告", lambda: self.show(4), padx=12)
+        label(result, "请选择从验收页下载的回执。独立人工验收请在原页面导入。", 14, MUTED, pady=14)
+
+
+def launch(repo=None):
+    window = tk.Tk()
+    workspace = Workspace(window)
+    if repo:
+        window.after(100, lambda: workspace.choose(repo))
+    window.mainloop()
+    workspace.pool.shutdown(wait=False)
+    return 0

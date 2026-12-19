@@ -182,6 +182,7 @@ def main(args=None):
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("-C", "--repo", help="Git 仓库或其子目录。默认当前目录。")
     sub = parser.add_subparsers(dest="action")
+    sub.add_parser("gui", help="打开图形工作台")
     sub.add_parser("menu", help="交互菜单")
     sub.add_parser("snapshot", help="记录任务起点").add_argument(
         "name", nargs="?", default="任务起点"
@@ -213,6 +214,9 @@ def main(args=None):
     c.add_argument("cmd", nargs=argparse.REMAINDER)
     a = parser.parse_args(args)
     try:
+        if a.action == "gui":
+            from .gui import launch
+            return launch(a.repo)
         if a.action in (None, "menu"):
             return interactive(core.repo_root(a.repo) if a.repo else None)
         root = core.repo_root(a.repo or ".")

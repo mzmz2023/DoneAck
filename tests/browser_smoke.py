@@ -4,6 +4,8 @@ import os
 import re
 import json
 import tempfile
+import subprocess
+import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -30,6 +32,9 @@ def check(browser, folder):
         )
 
     watch(page)
+    page.goto(Path("examples/DoneAck-Demo.html").resolve().as_uri() + "#new")
+    expect(page.locator("#job")).to_be_visible()
+    page.click("#close")
     page.goto(Path("examples/DoneAck-Demo.html").resolve().as_uri())
     expect(page.locator(".criterion")).to_have_count(4)
     page.locator('[data-item="2"]').click()
@@ -118,10 +123,115 @@ def check(browser, folder):
     expect(page.locator(".scoreTop b")).to_have_text("1 / 2")
     page.click("#handoff")
     expect(page.locator("#manualText")).to_have_value(re.compile("保留原链接"))
+    page.click("#close")
+    page.fill("#observed", "上海岗位")
+    page.fill("#reason", "筛选后仍有北京岗位")
+    page.click("#reject")
+    page.click("#moreOps")
+    page.click("#retry")
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#inspector")).to_contain_text("筛选后仍有北京岗位")
+    expect(page.locator("#observed")).to_have_value("上海岗位")
+    expect(page.locator("#reason")).to_have_value("")
+    expect(page.locator(".scoreTop b")).to_have_text("0 / 2")
     assert not errors, errors
     print(
         "PASS · offline client, photo, privacy, receipt, invalidation, draft, Markdown, mobile layout"
     )
+
+
+def git_rounds(browser, folder):
+    repo = folder / "订单 项目"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    plan = {"title": "订单", "criteria": [
+        {"id": "PAY", "title": "金额正确", "kind": "command"},
+        {"id": "UI", "title": "按钮清晰", "watch": ["ui.txt"]},
+    ]}
+    (repo / "doneack.json").write_text(json.dumps(plan), "utf8")
+    (repo / "ui.txt").write_text("支付", "utf8")
+    source = repo / "amount.py"
+    source.write_text("amount = 1", "utf8")
+
+    def cli(*args, code=0):
+        p = subprocess.run(
+            [sys.executable, "-m", "doneack", "-C", str(repo), *args],
+            env=dict(os.environ, DONEACK_HOME=str(folder / "private")),
+            capture_output=True,
+        )
+        assert p.returncode == code, (p.stdout, p.stderr)
+
+    def run_check():
+        cli("check", "--criterion", "PAY", "--", sys.executable, "-B", "-c",
+            "from amount import amount; assert amount > 0")
+
+    page = browser.new_page()
+    page.set_default_timeout(5000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def report(name):
+        path = folder / name
+        cli("report", "--no-open", "-o", str(path))
+        page.goto(path.as_uri())
+
+    def sign(name, reject=False):
+        page.click("#share")
+        target = folder / (name + ".html")
+        html = download(page, "#actions button:last-child", target)
+        assert "PRIVATE-RETURN" not in html and "amount.py" not in html
+        client = browser.new_page()
+        client.goto(target.as_uri())
+        receipt = folder / (name + ".json")
+        for i in range(2):
+            back = reject and i == 0
+            client.locator("textarea").nth(i).fill("PRIVATE-RETURN" if back else "已核对")
+            client.locator(".rework" if back else ".accepted").nth(i).click()
+        download(client, "#download", receipt)
+        client.close()
+        return str(receipt)
+
+    run_check()
+    report("初审.html")
+    page.fill("#observed", "旧金额")
+    page.click('[data-item="1"]')
+    page.fill("#observed", "按钮可辨认")
+    rejected = sign("初次反馈", True)
+    cli("gate", rejected, code=1)
+    page.click("#moreOps")
+    page.set_input_files("#receive", rejected)
+    page.get_by_text("应用回执", exact=True).click()
+    page.click("#moreOps")
+    history = folder / "last.round.json"
+    download(page, "#saveRound", history)
+    source.write_text("amount = 2", "utf8")
+    cli("gate", rejected, code=2)
+    report("待重跑.html")
+    expect(page.locator("#accept")).to_be_disabled()
+    run_check()
+    report("复验.html")
+    page.click("#moreOps")
+    wrong = folder / "wrong.round.json"
+    wrong.write_text(json.dumps(dict(json.loads(history.read_text("utf8")), workspace="other")), "utf8")
+    page.set_input_files("#previousRound", wrong)
+    expect(page.locator("#importStatus")).to_contain_text("本仓库")
+    page.set_input_files("#previousRound", history)
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#inspector")).to_contain_text("PRIVATE-RETURN")
+    expect(page.locator("#observed")).to_have_value("")
+    expect(page.locator(".scoreTop b")).to_have_text("0 / 2")
+    page.click('[data-item="1"]')
+    expect(page.locator("#observed")).to_have_value("按钮可辨认")
+    accepted = sign("签收")
+    cli("gate", accepted)
+    source.write_text("amount = 3", "utf8")
+    cli("gate", accepted, code=2)
+    run_check()
+    report("再次更新.html")
+    cli("gate", sign("再次确认"))
+    assert not errors, errors
+    page.close()
+    print("PASS · Git review, rework, evidence drift, sign-off and gate")
 
 
 if __name__ == "__main__":
@@ -131,5 +241,6 @@ if __name__ == "__main__":
         )
         try:
             check(browser, Path(temp))
+            git_rounds(browser, Path(temp))
         finally:
             browser.close()

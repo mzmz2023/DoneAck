@@ -83,6 +83,7 @@ def git(root, *args, optional=False, data=None):
         ],
         input=data,
         capture_output=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         env=env,
     )
     if result.returncode:
@@ -391,7 +392,7 @@ def drop_snapshot(root, tag):
         (folder / (tag + ext)).unlink(missing_ok=True)
 
 
-def check(root, cmd, label="", *, criterion="", unit=None):
+def check(root, cmd, label="", *, criterion="", unit=None, log=None):
     """Only an explicit caller can start a process. Never run plan text."""
     from . import acceptance as ac
 
@@ -426,15 +427,19 @@ def check(root, cmd, label="", *, criterion="", unit=None):
     if len(cmd) > 1 and cmd[1] in ("test", "check", "build", "lint", "verify"):
         default += " " + cmd[1]
     # Use only the operator-specified command. Do not infer it from the repository.
+    options = {}
+    if log is not None:
+        options.update(stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     stats = {}
     if unit is None:
-        code = subprocess.run(cmd, cwd=root, shell=False).returncode
+        code = subprocess.run(cmd, cwd=root, shell=False, **options).returncode
     else:
         default = "unittest " + (keyword or pattern)
         with tempfile.TemporaryDirectory() as tmp:
             outfile = Path(tmp) / "counts.json"
             code = subprocess.run(
-                cmd + [str(outfile), test_dir, pattern, keyword], cwd=root, shell=False
+                cmd + [str(outfile), test_dir, pattern, keyword], cwd=root, shell=False, **options
             ).returncode
             if outfile.exists():
                 raw = read_json(outfile)
@@ -654,7 +659,14 @@ def review(root, base="HEAD"):
     checks = records(root, fp, plan, after)
     criteria = ac.summarize(plan, checks)
     revision = ac.digest([fp, head, branch, plan, criteria])
+    for row in criteria:
+        try:
+            tracked = ac.scope(after, row) if row.get("watch") else fp
+        except LensError:
+            tracked = None
+        row["evidenceKey"] = ac.digest([tracked, row]) if tracked else None
     return dict(
+        workspace=home_for(root).name,
         project=root.name,
         branch=branch,
         base=label,

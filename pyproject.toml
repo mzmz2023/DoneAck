@@ -13,6 +13,12 @@ dependencies = []
 [project.scripts]
 doneack = "doneack.cli:main"
 
+[project.gui-scripts]
+doneack-gui = "doneack.gui:launch"
+
+[tool.setuptools.data-files]
+"share/doneack" = ["examples/DoneAck-Demo.html"]
+
 [tool.setuptools]
 packages = ["doneack"]
 

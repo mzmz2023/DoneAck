@@ -208,6 +208,7 @@ class TestCoupon(TestCase):
         data = core.review(root, tag)
         data.update(
             demo=True,
+            workspace="demo",
             id="demo-0.1",
             revision="DEMO-010",
             head="6a34d12b",
@@ -218,6 +219,7 @@ class TestCoupon(TestCase):
             c["time"] = c["end"] = f"2026-12-19T11:5{n}:00+09:00"
             c["id"] = f"demo-{n}"
         for n, row in enumerate(data["criteria"], 1):
+            row["evidenceKey"] = f"demo-evidence-{n}"
             if row.get("result"):
                 row["result"].update(
                     id=f"demo-{n}", time=f"2026-12-19T11:5{n}:00+09:00"

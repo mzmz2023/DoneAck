@@ -14,5 +14,6 @@ dist/
 *.handoff.md
 
 *.draft.json
+*.round.json
 DoneAck-*.html
 !examples/DoneAck-Demo.html

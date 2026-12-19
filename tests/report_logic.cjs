@@ -60,6 +60,7 @@ for (const m of page.split("<script>")[0].matchAll(/ id="([\w-]+)"/g))
 elements.report.textContent = raw;
 elements.filter.value = "all";
 const context = vm.createContext({
+  location: { hash: "" },
   document: {
     getElementById(i) {
       assert.ok(elements[i], i);

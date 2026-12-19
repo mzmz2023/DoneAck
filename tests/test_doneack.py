@@ -3,12 +3,12 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from doneack import cli, core
 
@@ -20,9 +20,11 @@ class Repository(unittest.TestCase):
         self.dir = Path(temp.name).resolve()
         self.root = self.dir / "我的 repo"
         self.root.mkdir()
-        env = patch.dict(os.environ, {"DONEACK_HOME": str(self.dir / "data")})
-        env.start()
-        self.addCleanup(env.stop)
+        if "DONEACK_HOME" in os.environ:
+            self.addCleanup(os.environ.__setitem__, "DONEACK_HOME", os.environ["DONEACK_HOME"])
+        else:
+            self.addCleanup(os.environ.pop, "DONEACK_HOME", None)
+        os.environ["DONEACK_HOME"] = str(self.dir / "data")
         self.git("init", "-q")
         for key, value in [
             ("user.email", "local@example.invalid"),
@@ -189,9 +191,9 @@ class Repository(unittest.TestCase):
         self.assertEqual(core.repo_root(self.root / "sub"), self.root)
 
     def test_nested_data_rejected(self):
-        with patch.dict(os.environ, {"DONEACK_HOME": str(self.root / "private")}):
-            with self.assertRaises(core.LensError):
-                core.snapshot(self.root, "test")
+        os.environ["DONEACK_HOME"] = str(self.root / "private")
+        with self.assertRaises(core.LensError):
+            core.snapshot(self.root, "test")
 
     def test_sparse_paths_are_not_reported_as_removals(self):
         self.put("file.py", "pass")
@@ -229,6 +231,30 @@ class Repository(unittest.TestCase):
         self.assertIn("foo.py", page)
         self.assertIn('"state":"current"', page)
         self.assertIn('"name":"unit"', page)
+
+    @unittest.skipUnless(os.name == "nt", "Windows launcher")
+    def test_windows_launcher(self):
+        launcher = Path(__file__).resolve().parents[1] / "Start.cmd"
+        env = dict(os.environ, LOCALAPPDATA=str(self.dir / "全新目录"))
+
+        def launch(inputs):
+            return subprocess.run(
+                ["cmd.exe", "/d", "/c", "Start.cmd", "--menu", str(self.root)],
+                cwd=launcher.parent, input=inputs, capture_output=True,
+                env=env, timeout=30,
+            )
+
+        result = launch(b"0\r\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(str(self.root).encode(), result.stdout)
+        env["PATH"] = os.pathsep.join([
+            str(Path(os.environ["SystemRoot"]) / "System32"),
+            str(Path(shutil.which("git")).parent),
+        ])
+        result = launch(b"x")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"Python 3.10", result.stdout)
+        self.assertIn(b"DoneAck-Demo.html", result.stdout)
 
     def plan(self, kind="unittest", watch=None):
         item = {"id": "AC-01", "title": "效果符合预期", "kind": kind}
@@ -278,6 +304,18 @@ class Repository(unittest.TestCase):
             self.put("doneack.json", json.dumps(data))
             with self.assertRaises(core.LensError):
                 ac.read_plan(self.root)
+
+    def test_visual_plan_validation_before_write(self):
+        from doneack import acceptance as ac
+
+        plan = {"title": "订单", "criteria": [{"id": "PAY", "title": "核对实付", "kind": "command"}]}
+        with self.assertRaises(core.LensError):
+            ac.init_plan(self.root, dict(plan, criteria=plan["criteria"] * 2))
+        self.assertFalse((self.root / "doneack.json").exists())
+        ac.init_plan(self.root, plan)
+        self.assertEqual(ac.read_plan(self.root), plan)
+        with self.assertRaises(FileExistsError):
+            ac.init_plan(self.root)
 
     def test_manual_review_and_revision(self):
         from doneack import acceptance as ac

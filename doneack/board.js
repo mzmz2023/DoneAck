@@ -108,6 +108,7 @@ function acceptanceLines() {
   for (const r of items()) {
     const a = ann(r);
     out.push("- " + md(lineFor(r)));
+    if (a.previous) out.push("  - 上轮退回 " + md(a.previous));
     if (a.note) out.push("  - 验收说明 " + md(a.note));
     if (a.evidence) out.push("  - 观察记录 " + md(a.evidence));
     if (a.photo) out.push("  - 有附图，请查看验收页。");
@@ -129,8 +130,13 @@ function followUps() {
     );
 }
 function feedback() {
+  if (boardState().lastPacket === "edited") {
+    boardState().lastPacket = newRevision().slice(0, 24);
+    dirty();
+  }
   return {
     schema: "doneack-review/1",
+    packet: boardState().lastPacket,
     revision: plan().revision,
     title: plan().title,
     votes: Object.fromEntries(
@@ -258,6 +264,7 @@ function renderBoard() {
             ? "人工检查"
             : "命令检查") +
         (ann(r).photo ? " · 附图" : "") +
+        (ann(r).previous ? " · 上轮退回" : "") +
         "</small><b>" +
         esc(r.title) +
         "</b></span>" +
@@ -309,6 +316,10 @@ function inspect(r) {
     "</div><h2>" +
     esc(r.title) +
     "</h2>" +
+    (a.previous
+      ? '<div class="proof danger"><b>上轮退回 · 仅内部可见</b><p class="observedText">' +
+        esc(a.previous) + "</p></div>"
+      : "") +
     '<div class="proof ' +
     (issue ? "danger" : "") +
     '"><div>' +
@@ -430,7 +441,79 @@ function inspect(r) {
   $("reject").onclick = () => decide("rework");
   $("resetVote").onclick = () => decide("pending");
 }
+function saveRound() {
+  const rows = items().map((r) => ({
+    id: r.id,
+    title: r.title,
+    kind: r.kind,
+    key: r.evidenceKey,
+    evidence: ann(r).evidence || "",
+    photo: ann(r).photo || "",
+    previous: verdict(r) === "rework" ? ann(r).note : "",
+  }));
+  download("DoneAck.round.json", JSON.stringify({
+    schema: "doneack-round/1", workspace: data.workspace, rows,
+  }), "application/json");
+}
+
+function startRound(annotations) {
+  const returned = items().findIndex((r) => annotations[r.id]?.previous);
+  dialog(
+    "开始新一轮验收",
+    "<p>将替换本轮的观察、截图和决定。所有项目都要重新确认，原回执请另行保存。</p>" +
+      "<p>上轮退回 " + Object.values(annotations).filter((a) => a.previous).length +
+      " 项，保留 " + Object.values(annotations).filter((a) => a.evidence || a.photo).length +
+      " 项观察或截图。请复核后再发给验收人。</p>",
+    [
+      ["取消", () => modal.close()],
+      ["开始复验", () => {
+        if (custom) custom.revision = newRevision();
+        boardState().lastPacket = "edited";
+        boardState().annotations = annotations;
+        view = "all";
+        index = Math.max(0, returned);
+        dirty();
+        modal.close();
+        renderBoard();
+      }, "primary"],
+    ],
+  );
+}
+
+$("previousRound").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || custom) return;
+  try {
+    if (file.size > 5 * 1024 * 1024) throw Error("复验文件过大。");
+    const saved = JSON.parse(await file.text());
+    if (!modal.open || !$("saveRound") || custom) return;
+    if (saved.schema !== "doneack-round/1" || saved.workspace !== data.workspace ||
+        !Array.isArray(saved.rows) || saved.rows.length > 80)
+      throw Error("请选择本仓库上轮保存的 .round.json 文件。");
+    const next = {};
+    let size = 0;
+    for (const r of items()) {
+      const old = saved.rows.find((v) => v.id === r.id);
+      if (!old || old.title !== r.title || old.kind !== r.kind) continue;
+      const { previous, evidence, photo } = old;
+      if (![previous, evidence].every((s) => typeof s === "string" && s.length <= 1600) ||
+          typeof photo !== "string" || (photo && !validPhoto(photo)) ||
+          (size += photo.length) > 2800000)
+        throw Error("上轮记录格式无效。");
+      next[r.id] = { previous, decision: "pending" };
+      if (r.evidenceKey && r.evidenceKey === old.key)
+        Object.assign(next[r.id], { evidence, photo });
+    }
+    if (!Object.keys(next).length) throw Error("两轮没有可匹配的验收项。");
+    startRound(next);
+  } catch (err) {
+    if ($("importStatus")) text("importStatus", err.message);
+  }
+};
+
 function operations() {
+  if (fileBusy) return toast("请等待截图处理完成");
   dialog(
     "回执与清单",
     '<p>JSON 回执记录每一项的决定和说明。对方可以在独立验收页下载回执，再发回给你。</p><p>只接收同一版的回执。导入会替换当前决定和验收说明，保留观察记录和截图。请先保存需要保留的旧回执。</p><p>清单仅含需求定义，不含验收结果。</p><p id="importStatus" role="status"></p>',
@@ -486,6 +569,19 @@ function operations() {
       ],
     ],
   );
+  $("body").insertAdjacentHTML("beforeend",
+    '<h3>返工复验</h3>' + (custom
+      ? '<p>保留观察和截图，记录退回原因。建议先保存草稿。</p><button class="basic" id="retry">新一轮验收</button>'
+      : '<p>先保存本轮，再在新报告中读取。仅保留跟踪内容与执行记录未变的观察和截图。文件含内部意见，请保存在仓库外，勿发给客户。</p><button class="basic" id="saveRound">保存本轮记录</button> <button class="basic" id="loadRound">读取上轮记录</button>'));
+  if (custom) {
+    $("retry").onclick = () => startRound(Object.fromEntries(items().map((r) => [
+      r.id, { evidence: ann(r).evidence, photo: ann(r).photo,
+        previous: verdict(r) === "rework" ? ann(r).note : "", decision: "pending" },
+    ])));
+  } else {
+    $("saveRound").onclick = saveRound;
+    $("loadRound").onclick = () => $("previousRound").click();
+  }
 }
 function validateReply(payload) {
   if (
@@ -496,9 +592,8 @@ function validateReply(payload) {
   )
     throw Error("回执与当前版本不符，请检查项目和验收记录。");
   if (
-    payload.packet &&
     boardState().lastPacket &&
-    payload.packet !== boardState().lastPacket
+    (boardState().lastPacket === "edited" || payload.packet !== boardState().lastPacket)
   )
     throw Error("验收页已经更新，请使用最近导出的页面重新验收。");
   const out = {};
@@ -555,6 +650,14 @@ $("receive").onchange = async (e) => {
     if ($("importStatus")) text("importStatus", err.message);
   }
 };
+function validPhoto(photo) {
+  return /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo);
+}
+function newRevision() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+    v.toString(16).padStart(2, "0"),
+  ).join("");
+}
 function restoreDraft(draft) {
   const valid = (s, n) => typeof s === "string" && s.length <= n;
   const bad = () => {
@@ -593,19 +696,19 @@ function restoreDraft(draft) {
       kind: "manual",
     });
     const a = draft.annotations?.[id] || {};
-    const { note = "", evidence = "", photo = "", decision = "pending" } = a;
+    const { note = "", evidence = "", photo = "", decision = "pending", previous = "" } = a;
     if (
-      !valid(note, 1600) ||
+      !valid(note, 1600) || !valid(previous, 1600) ||
       !valid(evidence, 1600) ||
       !valid(photo, 2800000) ||
-      (photo && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(photo)) ||
+      (photo && !validPhoto(photo)) ||
       (size += photo.length) > 2800000 ||
       typeof decision !== "string" ||
       !Object.hasOwn(decisions, decision) ||
       (decision !== "pending" && !note.trim())
     )
       bad();
-    clean.annotations[id] = { note, evidence, photo, decision };
+    clean.annotations[id] = { note, evidence, photo, decision, previous };
   }
   return clean;
 }
@@ -697,10 +800,7 @@ function newBoard(setup = false) {
           result.criteria.forEach((i) => (i.status = "manual"));
           activate({
             ...result,
-            revision: Array.from(
-              crypto.getRandomValues(new Uint8Array(16)),
-              (v) => v.toString(16).padStart(2, "0"),
-            ).join(""),
+            revision: newRevision(),
             annotations: {},
           });
         },
@@ -914,9 +1014,7 @@ function clientPacket() {
     revision: plan().revision,
     title: plan().title,
     demo: !custom && data.demo,
-    packet: Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) =>
-      v.toString(16).padStart(2, "0"),
-    ).join(""),
+    packet: newRevision().slice(0, 24),
     items: items().map((r) => ({
       id: r.id,
       title: r.title,
@@ -978,3 +1076,5 @@ $("share").onclick = () => {
 };
 changeTab(items().length > 0);
 renderBoard();
+if (data.demo && location.hash === "#new") newBoard();
+if (location.hash === "#logs") $("evidence").click();

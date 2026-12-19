@@ -22,11 +22,14 @@ SAMPLE = {
 }
 
 
-def init_plan(root: Path):
+def init_plan(root: Path, plan=None):
     target = root / PLAN_NAME
-    with target.open("x", encoding="utf-8") as out:
-        json.dump(SAMPLE, out, ensure_ascii=False, indent=2)
-        out.write("\n")
+    plan = validate_plan(SAMPLE if plan is None else plan)
+    raw = json.dumps(plan, ensure_ascii=False, indent=2) + "\n"
+    if len(raw.encode("utf-8")) > 256 * 1024:
+        raise LensError("清单超过 256 KiB，请精简验收项。")
+    with target.open("x", encoding="utf-8", newline="\n") as out:
+        out.write(raw)
     return target
 
 
@@ -50,6 +53,10 @@ def read_plan(root: Path):
         obj = json.loads(p.read_text(encoding="utf-8-sig"))
     except (ValueError, RecursionError) as err:
         raise LensError(f"{PLAN_NAME} JSON 格式错误。{err}") from err
+    return validate_plan(obj)
+
+
+def validate_plan(obj):
     if (
         not isinstance(obj, dict)
         or set(obj) - {"title", "criteria"}
