@@ -51,6 +51,7 @@ def coupon_discount(subtotal: int, coupon: Coupon) -> int:
     if subtotal < coupon.minimum or subtotal <= 0:
         return 0
 
+    # TODO: 处理负折扣率
     discount = subtotal * coupon.percent // 100
     if coupon.max_discount is not None:
         discount = min(discount, coupon.max_discount)
@@ -108,6 +109,7 @@ def order_total(items, coupon):
             "criteria": [
                 {
                     "id": "AC-01",
+                    "tests": ["test_coupons.TestCoupon.test_cap"],
                     "kind": "unittest",
                     "title": "单张优惠券最多抵扣 30 元",
                     "how": "先按折扣率计算，再取抵扣额与单券上限中的较小值，最后限制在商品金额以内。",
@@ -115,6 +117,7 @@ def order_total(items, coupon):
                 },
                 {
                     "id": "AC-02",
+                    "tests": ["test_coupons.TestCoupon.test_threshold"],
                     "kind": "unittest",
                     "title": "商品满 150 元可用券，差 1 分不可用",
                     "how": "用商品小计与以分为单位的门槛比较。核对 14999 和 15000 两个边界值。",
@@ -122,6 +125,7 @@ def order_total(items, coupon):
                 },
                 {
                     "id": "AC-03",
+                    "tests": ["test_coupons.TestCoupon.test_negative_rate"],
                     "kind": "unittest",
                     "title": "负折扣率不应让实付金额增加",
                     "how": "检查负折扣率路径。当前计算只限制折扣上限，负抵扣额会让实付金额增加。",
@@ -217,8 +221,8 @@ class TestCoupon(TestCase):
         data.update(
             demo=True,
             workspace="demo",
-            id="demo-0.1",
-            revision="DEMO-010",
+            id="demo-0.2",
+            revision="DEMO-020",
             head="6a34d12b",
             time="2026-12-19T12:00:00+09:00",
             detail="演示快照",

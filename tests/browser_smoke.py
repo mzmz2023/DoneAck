@@ -34,10 +34,18 @@ def check(browser, folder):
     watch(page)
     page.goto(Path("examples/DoneAck-Demo.html").resolve().as_uri() + "#new")
     expect(page.locator("#job")).to_be_visible()
+    page.fill("#lines", "# 原始需求\n- [ ] 查看订单；支持退款\n~~~py\nprint(1)\n~~~")
+    page.click("#splitNotes")
+    expect(page.locator("#lines")).to_have_value("查看订单\n支持退款")
+    page.set_input_files("#noteFile", {"name": "需求.md", "mimeType": "text/markdown",
+                                       "buffer": "1. 支持退款\n2. 显示提示".encode()})
+    expect(page.locator("#lines")).to_have_value("查看订单\n支持退款\n显示提示")
     page.click("#close")
     page.goto(Path("examples/DoneAck-Demo.html").resolve().as_uri())
     expect(page.locator(".criterion")).to_have_count(4)
     page.locator('[data-item="2"]').click()
+    expect(page.locator("#inspector .caseProof")).to_contain_text("test_coupons.TestCoupon.test_negative_rate")
+    expect(page.locator("#inspector .caseProof")).to_contain_text("静态断言 1")
     page.click("#inspectLinks")
     expect(page.locator("#mapIntro")).to_contain_text("检查负折扣率路径")
     expect(page.locator("#mapFiles article")).to_have_count(2)
@@ -46,6 +54,9 @@ def check(browser, folder):
     page.locator("#mapFiles [data-diff]").first.click()
     expect(page.locator("#filepath")).to_contain_text("test_coupons.py")
     page.click("#structureTab")
+    page.get_by_role("button", name=re.compile("疑似未完成")).click()
+    expect(page.locator("#mapFiles .reviewHint")).to_contain_text("待办标记")
+    page.locator('#mapNav button', has_text="AC-03").click()
     page.click("#mapIntro [data-criterion]")
     expect(page.locator("#accept")).to_be_disabled()
     page.locator('[data-item="0"]').click()
@@ -78,6 +89,9 @@ def check(browser, folder):
         "PRIVATE-NOTE",
         "检查负折扣率路径",
         "test_negative_rate",
+        "test_coupons.TestCoupon",
+        "待办标记",
+        "静态断言",
         "负折扣率保护",
         "cedar-shop",
         "feat/coupon-limit",
@@ -103,6 +117,13 @@ def check(browser, folder):
     result = json.loads(download(review, "#download", receipt))
     assert result["votes"]["AC-01"]["decision"] == "accepted"
     page.click("#moreOps")
+    with page.expect_download() as event:
+        page.get_by_role("button", name="下载清单", exact=True).click()
+    target = folder / "plan.json"
+    event.value.save_as(target)
+    exported = json.loads(target.read_text("utf8"))
+    assert exported["criteria"][2]["tests"] == ["test_coupons.TestCoupon.test_negative_rate"]
+    assert "result" not in exported["criteria"][2]
     page.set_input_files("#receive", receipt)
     page.get_by_role("button", name="应用回执").click()
     expect(page.locator(".scoreTop b")).to_have_text("1 / 4")
@@ -243,6 +264,25 @@ def git_rounds(browser, folder):
     run_check()
     report("再次更新.html")
     cli("gate", sign("再次确认"))
+    bound = "test_amount.Amount.test_negative"
+    plan["criteria"] = [dict(id="PAY", title="拒绝负数", kind="unittest", tests=[bound])]
+    (repo / "doneack.json").write_text(json.dumps(plan), "utf8")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_amount.py").write_text(
+        "import unittest\nclass Amount(unittest.TestCase):\n    def test_other(self): self.assertEqual(1, 1)\n",
+        "utf8",
+    )
+    cli("test", "--criterion", "PAY", "-s", "tests")
+    report("错跑用例.html")
+    expect(page.locator("#inspector")).to_contain_text("证据不足")
+    expect(page.locator("#inspector")).to_contain_text(bound)
+    expect(page.locator("#accept")).to_be_disabled()
+    page.click("#share")
+    target = folder / "缺证据.html"
+    html = download(page, "#actions button:last-child", target)
+    assert bound not in html and "test_other" not in html
+    page.goto(target.as_uri())
+    expect(page.locator("article .accepted")).to_be_disabled()
     assert not errors, errors
     page.close()
     print("PASS · Git review, rework, evidence drift, sign-off and gate")

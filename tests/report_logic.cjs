@@ -93,6 +93,9 @@ vm.runInContext(
 const run = (s) => vm.runInContext(s, context),
   e = elements;
 assert.equal(e.count.textContent, 6);
+assert.equal(run('splitNotes("149.99 元不可用券\\n1. 支付").join("|")'), "149.99 元不可用券|支付");
+assert.equal(run('allowed({status:"incomplete"})'), false);
+assert.doesNotMatch(run('detailText({status:"incomplete",result:{code:0},unmet:["PRIVATE"]})'), /PRIVATE/);
 assert.ok(e.diff.innerHTML.includes("coupon_discount"));
 assert.match(e.testval.innerHTML, /2 成功/);
 assert.match(e.testval.innerHTML, /1 失败/);

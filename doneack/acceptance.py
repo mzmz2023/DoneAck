@@ -13,6 +13,7 @@ from .core import LensError
 PLAN_NAME = "doneack.json"
 ID = re.compile(r"[A-Z][A-Z0-9_-]{0,31}")
 KINDS = {"manual", "command", "unittest"}
+CASE_FIELDS = ("cases", "baseline", "pending", "assertions", "weakened")
 SAMPLE = {
     "title": "项目交付验收",
     "criteria": [
@@ -39,6 +40,26 @@ def valid_text(val, maxlen):
         and 0 < len(val.strip()) <= maxlen
         and all(c.isprintable() for c in val)
     )
+
+
+def requirements(notes):
+    """Split plain notes into editable titles. Never interpret instructions or code."""
+    lines = []
+    fence = ""
+    for raw in notes.splitlines():
+        line = raw.strip()
+        if fence:
+            if line.startswith(fence):
+                fence = ""
+            continue
+        if line.startswith(("\x60\x60\x60", "~~~")):
+            fence = line[:3]
+            continue
+        if re.match(r"^#{1,6}(\s|$)", line):
+            continue
+        line = re.sub(r"^(?:[-*+•]\s+|\d+\.\s+|\d+[、)）]\s*)(?:\[[ xX]\]\s*)?", "", line)
+        lines.extend(s.strip() for s in re.split("[;；]", line) if s.strip())
+    return list(dict.fromkeys(lines))
 
 
 def read_plan(root: Path):
@@ -68,9 +89,9 @@ def validate_plan(obj):
         raise LensError("请设置 1 至 80 条验收项。")
     seen = set()
     for item in items:
-        if not isinstance(item, dict) or set(item) - {"id", "title", "kind", "watch", "links", "how"}:
+        if not isinstance(item, dict) or set(item) - {"id", "title", "kind", "watch", "links", "how", "tests"}:
             raise LensError(
-                "仅支持 id、title、kind、watch、links、how，禁止在清单里配置可执行命令。"
+                "仅支持 id、title、kind、watch、links、how、tests，禁止在清单里配置可执行命令。"
             )
         cid = item.get("id")
         if not isinstance(cid, str) or not ID.fullmatch(cid) or cid in seen:
@@ -84,6 +105,14 @@ def validate_plan(obj):
             )
         if "how" in item and not valid_text(item["how"], 500):
             raise LensError(f"{cid} 的 how 应为 500 字以内的单行实现说明。")
+        if "tests" in item:
+            tests = item["tests"]
+            if (item["kind"] != "unittest" or not isinstance(tests, list)
+                    or not 1 <= len(tests) <= 100
+                    or any(not valid_text(t, 300) or "." not in t or
+                           not all(part.isidentifier() for part in t.split(".")) for t in tests)
+                    or len(set(tests)) != len(tests)):
+                raise LensError(f"{cid} 仅 Python 测试可绑定 1 至 100 个不同的完整用例名，如 test_pay.Pay.test_fee。")
         links = item.get("links", [])
         if (
             not isinstance(links, list) or len(links) > 30
@@ -150,17 +179,23 @@ def summarize(plan, checks):
         check = next((c for c in checks if c.get("criterion") == item["id"]), None)
         status = "manual" if item["kind"] == "manual" else "missing"
         if check and status != "manual":
+            if item["kind"] == "unittest":
+                required = set(item.get("tests", check.get("baseline", [])))
+                required.update(check.get("pending", []))
+                row["unmet"] = sorted(t for t in required if check.get("cases", {}).get(t) != "passed")
             if check["state"] != "current" or check.get("kind") != item["kind"]:
                 status = "stale"
             elif check["code"] != 0:
                 status = "failed"
-            elif item["kind"] == "unittest" and not check.get("ran", 0):
-                status = "missing"
+            elif item["kind"] == "unittest" and (
+                not check.get("ran") or "passed" not in check.get("cases", {}).values() or row["unmet"]
+            ):
+                status = "incomplete"
             else:
                 status = "ready"
             row["result"] = {
                 k: check[k]
-                for k in ("name", "code", "time", "ran", "skipped", "id")
+                for k in ("name", "code", "time", "ran", "skipped", "id", *CASE_FIELDS)
                 if k in check
             }
         row["status"] = status
@@ -196,8 +231,15 @@ def evaluate(report, decisions=None):
         votes = decisions["votes"]
         if set(votes) != {row["id"] for row in rows}:
             raise LensError("回执编号不完整或存在额外编号。")
+    summary = []
     for row in rows:
         key = row["id"]
+        state = {"id": key, "status": row["status"]}
+        if row.get("unmet"):
+            state["unmet"] = row["unmet"]
+        if row.get("result", {}).get("weakened"):
+            state["weakened"] = row["result"]["weakened"]
+        summary.append(state)
         if row["status"] not in ("manual", "ready"):
             blockers.append(key + " " + row["status"])
         vote = votes.get(key)
@@ -213,5 +255,5 @@ def evaluate(report, decisions=None):
         "pass": not blockers,
         "revision": report["revision"],
         "blockers": blockers,
-        "criteria": [{"id": row["id"], "status": row["status"]} for row in rows],
+        "criteria": summary,
     }

@@ -23,10 +23,10 @@ def tool(name, description, properties=None):
 
 
 TOOLS = [
-    tool("doneack_status", "查看已绑定项目的变更文件数量、验收编号及证据状态。证据就绪仍需人工签收。"),
+    tool("doneack_status", "查看变更数、验收编号、证据状态、未通过的必需用例和断言减少提示。证据就绪仍需人工签收。"),
     {
         "name": "doneack_structure",
-        "description": "分页查看已绑定仓库的相对路径、角色、声明行号和关联验收编号。仅作导航，不含源码。默认从第 0 项开始。",
+        "description": "分页查看已绑定仓库的相对路径、角色、声明行号、关联验收编号和疑似未完成实现。提示需复查，不含源码。默认从第 0 项开始。",
         "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}},
                         "additionalProperties": False},
     },

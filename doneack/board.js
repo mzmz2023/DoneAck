@@ -4,6 +4,7 @@ const statuses = {
   manual: "人工验收",
   missing: "缺少记录",
   failed: "执行失败",
+  incomplete: "证据不足",
   stale: "需重新验证",
   ready: "待确认",
 };
@@ -80,6 +81,7 @@ function detailText(r) {
       " 并重新生成报告。"
     );
   if (r.status === "stale") return "文件、清单或运行时状态有变化。请重跑检查。";
+  if (r.status === "incomplete") return "本次执行成功，但用例证据不完整。请重新验证。";
   return (
     (r.kind === "unittest"
       ? "unittest · 有效用例 " +
@@ -90,6 +92,27 @@ function detailText(r) {
     " · 退出码 " +
     result.code
   );
+}
+function caseDetails(r) {
+  if (r.kind !== "unittest") return "";
+  const result = r.result || {}, cases = result.cases || {};
+  const required = r.tests || result.baseline || [];
+  const labels = { passed: "通过", failed: "失败", error: "出错", skipped: "跳过",
+    expected: "预期失败", unexpected: "意外成功" };
+  const names = [...new Set([...(r.unmet || []), ...required, ...Object.keys(cases)])];
+  if (!names.length) return "<p>暂无可核对的用例名。执行测试后请核对清单绑定。</p>";
+  return (r.unmet?.length ? "<p><b>仍需通过 " + esc(r.unmet.join("、")) + "</b></p>" : "") +
+    (result.weakened?.length ? '<p class="reviewHint">断言减少，需复查 ' +
+      esc(result.weakened.join("、")) + "</p>" : "") +
+    '<details class="caseProof"' + (names.length <= 3 ? " open" : "") + "><summary>" +
+    (r.tests ? "清单绑定 " : "首次运行记录 ") + required.length + " 项 · 本次记录 " +
+    Object.keys(cases).length + " 项</summary>" +
+    names.map((name) => {
+      const count = result.assertions?.[name];
+      return "<p><code>" + esc(name) + "</code> · " +
+        (labels[cases[name]] || "未运行") + (required.includes(name) ? " · 必需" : "") +
+        (Number.isInteger(count) ? " · 静态断言 " + count : "") + "</p>";
+    }).join("") + "<p>断言数按用例源码估算，辅助函数和运行分支需人工检查。</p></details>";
 }
 function lineFor(r) {
   return (
@@ -174,9 +197,11 @@ for (const r of mapRows) {
 }
 const changedCode = mapRows.filter((r) => r.role === "实现" && changedPaths.has(r.path));
 const unlinked = changedCode.filter((r) => !associations.has(r.path));
+const flagged = mapRows.filter((r) => r.findings?.length);
 const sections = [
   { title: "全部文件", rows: mapRows },
   { title: "未关联需求的实现变更", rows: unlinked },
+  { title: "疑似未完成与测试疑点", rows: flagged },
   ...data.criteria.map((r, i) => ({
     title: r.id + "  " + r.title, criterion: i,
     rows: (r.links || []).map((path) => mapPaths.get(path) || { path, missing: true }),
@@ -194,10 +219,11 @@ function openStructure(group = mapIndex) {
   const removed = mapRows.filter((r) => r.deleted).length;
   text("mapCounts", (mapRows.length - removed) + " 个当前文件" +
     (removed ? " · " + removed + " 个已删除" : "") + " · " +
-    changedCode.length + " 个实现文件有变更 · " + unlinked.length + " 个变更未关联需求");
+    changedCode.length + " 个实现文件有变更 · " + unlinked.length + " 个变更未关联需求 · " +
+    flagged.length + " 个文件有疑点");
   $("mapNav").innerHTML = sections.map((s, i) => {
-    const heading = i === 0 ? "审查范围" : i === 2 && data.criteria.length ? "按验收项" :
-      i === 2 + data.criteria.length ? "按目录" : "";
+    const heading = i === 0 ? "审查范围" : i === 3 && data.criteria.length ? "按验收项" :
+      i === 3 + data.criteria.length ? "按目录" : "";
     return (heading ? "<h3>" + heading + "</h3>" : "") +
       '<button data-group="' + i + '" aria-pressed="' + (group === i) + '"><span>' +
       esc(s.title) + "</span><b>" + s.rows.length + "</b></button>";
@@ -210,9 +236,10 @@ function openStructure(group = mapIndex) {
   $("mapIntro").innerHTML = r
     ? '<button class="basic" data-criterion="' + section.criterion + '">回到验收项 →</button>' +
       "<small>" + esc(r.id) + " · " + esc(statuses[r.status]) + "</small><h2>" + esc(r.title) +
-      "</h2><p>" + esc(r.how || "清单尚未填写实现说明。") + "</p><p>" + esc(detailText(r)) + "</p>"
+      "</h2><p>" + esc(r.how || "清单尚未填写实现说明。") + "</p><p>" + esc(detailText(r)) + "</p>" + caseDetails(r)
     : "<h2>" + esc(section.title) + "</h2><p>" +
       (group === 1 ? "先核对改动是否超出需求范围。可在清单中补充关联路径。" :
+        group === 2 ? "按行检查占位代码、异常处理和测试断言。规则可能误报或漏报，请结合使用场景核实。提示不影响验收状态。" :
         !data.criteria.length ? "当前还没有验收清单。可按目录检查入口和测试，再在工作台添加验收项与关联文件。" :
         "选择验收项查看实现说明，或从文件进入代码差异。删除的文件也会列出。") + "</p>";
   drawStructure();
@@ -222,6 +249,7 @@ function drawStructure() {
   const query = $("mapQuery").value.trim().toLowerCase();
   const rows = sections[mapIndex].rows.filter((r) => !query ||
     r.path.toLowerCase().includes(query) ||
+    r.findings?.some((h) => h.title.includes(query)) ||
     r.symbols?.some(([, name]) => name.toLowerCase().includes(query)));
   $("mapFiles").innerHTML = rows.slice(0, mapLimit).map((r) => {
     const ix = changedPaths.get(r.path), f = files[ix];
@@ -233,9 +261,12 @@ function drawStructure() {
         : "<span>" + esc(state) + "</span>") + "</div>" +
       (r.symbols || []).map(([n, name]) => "<code>" + esc(name) + " · L" + n + "</code>").join("") +
       (associations.get(r.path) || []).map((i) => '<button class="mapTag" data-group="' +
-        (2 + i) + '">' + esc(data.criteria[i].id) + "</button>").join("") + "</article>";
+        (3 + i) + '">' + esc(data.criteria[i].id) + "</button>").join("") +
+      (r.findings || []).map((h) => '<p class="reviewHint"><b>' + (h.old ? "原文件 " : "") +
+        "L" + h.line + " · " + esc(h.title) + "</b>　" + esc(h.advice) + "</p>").join("") + "</article>";
   }).join("") || '<p class="mapHint">' + (query ? "此范围没有匹配项。" :
-    mapIndex === 1 ? "没有未关联的实现变更。" : "暂无文件。可在验收清单中添加关联路径。") + "</p>";
+    mapIndex === 1 ? "没有未关联的实现变更。" : mapIndex === 2 ? "规则未发现疑点，仍需人工核实。" :
+      "暂无文件。可在验收清单中添加关联路径。") + "</p>";
   $("mapMore").hidden = rows.length <= mapLimit;
 }
 
@@ -438,6 +469,7 @@ function inspect(r) {
     (result
       ? "<p>" + esc(result.name) + " · " + esc(when(result.time)) + "</p>"
       : "") +
+    caseDetails(r) +
     (r.watch?.length
       ? "<p>跟踪范围 " + esc(r.watch.join(", ")) + " 和测试文件</p>"
       : "") +
@@ -464,7 +496,7 @@ function inspect(r) {
     ">" +
     icon("check") +
     "接受此项</button></div>";
-  if (!custom) $("inspectLinks").onclick = () => openStructure(index + 2);
+  if (!custom) $("inspectLinks").onclick = () => openStructure(index + 3);
   if (a.photo) {
     const img = document.createElement("img");
     img.src = a.photo;
@@ -651,13 +683,14 @@ function operations() {
             JSON.stringify(
               {
                 title: plan().title,
-                criteria: items().map(({ id, title, kind, watch, links, how }) => ({
+                criteria: items().map(({ id, title, kind, watch, links, how, tests }) => ({
                   id,
                   title,
                   kind,
                   watch,
                   links,
                   how,
+                  tests,
                 })),
               },
               null,
@@ -823,6 +856,25 @@ function restoreDraft(draft) {
   }
   return clean;
 }
+function splitNotes(notes) {
+  const lines = new Set();
+  let fence = "";
+  for (const raw of notes.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (fence) {
+      if (line.startsWith(fence)) fence = "";
+      continue;
+    }
+    if (/^(?:\x60{3}|~~~)/.test(line)) {
+      fence = line.slice(0, 3);
+      continue;
+    }
+    if (/^#{1,6}(\s|$)/.test(line)) continue;
+    const cleaned = line.replace(/^(?:[-*+•]\s+|\d+\.\s+|\d+[、)）]\s*)(?:\[[ xX]\]\s*)?/, "");
+    for (const s of cleaned.split(/[;；]/)) if (s.trim()) lines.add(s.trim());
+  }
+  return [...lines];
+}
 function newBoard(setup = false) {
   if (custom) {
     custom = null;
@@ -853,7 +905,11 @@ function newBoard(setup = false) {
       (setup
         ? "下载后放到仓库根目录，再重新生成 Git 报告。"
         : "无需 Git。当前浏览器只保留最近一份独立草稿，新建会替换旧草稿。") +
-      '</p><label for="job">项目名称</label><textarea rows="1" id="job" maxlength="100" placeholder="例如，春招岗位筛选页"></textarea><label for="lines">验收标准</label><textarea id="lines" rows="7" placeholder="选择上海后只显示上海岗位&#10;重复岗位只保留一条&#10;导出表格保留原始招聘链接"></textarea><p id="inputError" role="status"></p>',
+      '</p><label for="job">项目名称</label><textarea rows="1" id="job" maxlength="100" placeholder="例如，春招岗位筛选页"></textarea>' +
+      '<label for="lines">验收标准</label><textarea id="lines" rows="6" placeholder="粘贴需求、对话或 Markdown 列表，拆分后请逐条核对"></textarea>' +
+      '<input type="file" id="noteFile" accept=".md,.markdown,.txt" hidden>' +
+      '<button class="basic" id="loadNotes">导入需求文件</button> <button class="basic" id="splitNotes">拆分并预览</button>' +
+      '<p id="inputError" role="status">按行和分号拆分，忽略标题和代码块，合并重复项。可直接编辑上方草稿。</p>',
     [
       ...(!setup ? [["打开草稿文件", () => $("draftFile").click()]] : []),
       ...(has && !setup
@@ -885,7 +941,7 @@ function newBoard(setup = false) {
             /[\n\r\t]/.test(title) ||
             lines.length < 1 ||
             lines.length > 80 ||
-            lines.some((v) => v.length > 300)
+            lines.some((v) => v.length > 300 || /[\x00-\x1f\x7f]/.test(v))
           )
             return text(
               "inputError",
@@ -919,6 +975,29 @@ function newBoard(setup = false) {
       ],
     ],
   );
+  const box = $("lines");
+  function preview() {
+    const lines = splitNotes(box.value);
+    if (!lines.length) return text("inputError", "未提取到需求，请检查原文。");
+    box.value = lines.join("\n");
+    text("inputError", "已整理 " + lines.length + " 条候选需求，请核对后再继续。");
+  }
+  $("splitNotes").onclick = preview;
+  $("loadNotes").onclick = () => $("noteFile").click();
+  $("noteFile").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 256 * 1024) throw Error();
+      const source = new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer());
+      if (!box.isConnected) return;
+      box.value += (box.value ? "\n" : "") + source;
+      preview();
+    } catch {
+      if (box.isConnected) text("inputError", "请选择不超过 256 KiB 的 UTF-8 文本。");
+    }
+  };
   $("draftFile").onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = "";

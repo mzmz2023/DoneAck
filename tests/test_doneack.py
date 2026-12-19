@@ -383,6 +383,105 @@ class Repository(unittest.TestCase):
         self.assertEqual(self.status(), "failed")
         self.assertEqual(core.review(self.root)["criteria"][0]["result"]["skipped"], 1)
 
+    def test_unrelated_pass_cannot_replace_failure(self):
+        from doneack import acceptance as ac
+        self.plan()
+        code = ("import unittest\nclass Coupon(unittest.TestCase):\n"
+                "    def test_cap(self): self.assertEqual(2, 2)\n"
+                "    def test_rate(self):\n"
+                "        with self.subTest(rate=-1): self.assertEqual(1, 0)\n")
+        path = self.put("tests/test_coupon.py", code)
+
+        def run(key):
+            return core.check(self.root, [], criterion="AC-01", unit=("tests", "test*.py", key))
+
+        self.assertEqual(run("test_rate"), 1)
+        self.assertEqual(run("test_cap"), 0)
+        report = core.review(self.root)
+        row = report["criteria"][0]
+        self.assertEqual(row["status"], "incomplete")
+        self.assertEqual(row["unmet"], ["test_coupon.Coupon.test_rate"])
+        self.assertFalse(ac.evaluate(report, self.receipt())["pass"])
+        path.write_text(code.replace("1, 0", "0, 0"), encoding="utf8")
+        self.assertEqual(run("test_rate"), 0)
+        self.assertEqual(self.status(), "ready")
+
+    def test_bound_cases_must_all_pass_together(self):
+        from doneack import acceptance as ac
+        names = ["test_work.Work.test_a", "test_work.Work.test_b"]
+        item = dict(id="AC-01", title="两项边界", kind="unittest", tests=names)
+        ac.init_plan(self.root, dict(title="边界", criteria=[item]))
+        for tests in ([], names * 2, "test", ["*"], ["a.b()"], [None]):
+            with self.assertRaises(core.LensError):
+                ac.validate_plan(dict(title="边界", criteria=[dict(item, tests=tests)]))
+        with self.assertRaises(core.LensError):
+            ac.validate_plan(dict(title="边界", criteria=[dict(item, kind="command")]))
+        source = ("import unittest\nclass Work(unittest.TestCase):\n"
+                  "    def test_a(self): self.assertEqual(2, 2)\n")
+        for body, status in [("", "incomplete"), ("self.skipTest('later')", "incomplete"),
+                             ("self.assertEqual(1, 1)", "ready"), ("", "incomplete")]:
+            self.put("tests/test_work.py", source + ("    def test_b(self): " + body if body else ""))
+            self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=("tests", "test*.py", "")), 0)
+            row = core.review(self.root)["criteria"][0]
+            self.assertEqual(row["status"], status)
+            self.assertEqual(row["result"]["cases"][names[0]], "passed")
+            self.assertEqual(row["result"]["assertions"][names[0]], 1)
+            self.assertEqual(row["unmet"], names[1:] if status == "incomplete" else [])
+
+    def test_draft_from_notes(self):
+        from doneack import acceptance as ac
+        notes = "# 验收\n- [ ] 查看订单；支持退款\n~~~py\nprint(1)\n~~~\n2. 显示提示\n- [x] 查看订单"
+        self.assertEqual(ac.requirements(notes), ["查看订单", "支持退款", "显示提示"])
+        self.assertEqual(ac.requirements("149.99 元不可用券\n1. 支付"), ["149.99 元不可用券", "支付"])
+
+    def test_extra_failure_survives_a_filtered_pass_and_empty_selection(self):
+        from doneack import acceptance as ac
+        names = ["test_work.Work.test_a", "test_work.Work.test_b"]
+        item = dict(id="AC-01", title="绑定用例", kind="unittest", tests=names[:1])
+        ac.init_plan(self.root, dict(title="边界", criteria=[item]))
+        source = ("import unittest\nclass Work(unittest.TestCase):\n"
+                  "    def test_a(self): self.assertEqual(2, 2)\n"
+                  "    def test_b(self): self.fail()\n")
+        self.put("tests/test_work.py", source)
+        for pattern, code in [("", 1), ("no_match", 5), ("test_a", 0)]:
+            self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=("tests", "test*.py", pattern)), code)
+        row = ac.evaluate(core.review(self.root))["criteria"][0]
+        self.assertEqual(row["status"], "incomplete")
+        self.assertEqual(row["unmet"], names[1:])
+        self.put("tests/test_work.py", source.replace("self.fail()", "self.assertEqual(3, 3)"))
+        self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=("tests", "test*.py", "")), 0)
+        self.assertEqual(self.status(), "ready")
+
+    def test_reduced_assertions_are_advisory(self):
+        self.plan()
+        self.unit("self.assertEqual(1, 1)")
+        self.commit()
+        self.unit("pass")
+        report = core.review(self.root)
+        row = report["criteria"][0]
+        self.assertEqual(row["status"], "ready")
+        self.assertEqual(row["result"]["weakened"], ["test_work.Work.test_actual"])
+        hints = next(f["findings"] for f in report["structure"] if f["role"] == "测试")
+        self.assertTrue(any(h.get("old") and h["line"] == 4 for h in hints))
+
+    def test_review_hints_do_not_expose_source_or_block(self):
+        self.plan("manual")
+        self.put("ui.ts", "// TODO: PRIVATE\nconst onSave = () => {};\ntry {} catch (err) {}\n")
+        self.put("api.py", "def save():\n    raise NotImplementedError('PRIVATE')\n")
+        self.put("tests/test_a.py", "def test_a():\n    assert True\n")
+        self.put("docs.md", "# TODO: PRIVATE")
+        self.put("secret.py", "# TODO: PRIVATE")
+        self.commit()
+        report = core.review(self.root)
+        files = {r["path"]: r for r in report["structure"]}
+        self.assertEqual([h["line"] for h in files["ui.ts"]["findings"]], [1, 2, 3])
+        self.assertEqual(files["api.py"]["findings"][0]["line"], 2)
+        self.assertTrue(files["tests/test_a.py"]["findings"])
+        self.assertFalse(files["docs.md"].get("findings"))
+        self.assertNotIn("secret.py", files)
+        self.assertNotIn("PRIVATE", json.dumps(report))
+        self.assertEqual(report["criteria"][0]["status"], "manual")
+
     def test_scope_and_test_drift(self):
         self.plan(watch=["src/*"])
         self.put("src/logic.py", "pass")

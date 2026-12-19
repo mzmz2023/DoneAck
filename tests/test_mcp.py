@@ -16,7 +16,7 @@ class AgentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder).resolve() / "验收 target"
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
-            (repo / "payment.py").write_text("def pay(): return 'PRIVATE-FIXTURE'", "utf8")
+            (repo / "payment.py").write_text("def pay(): return 'PRIVATE-FIXTURE'\n# TODO: PRIVATE-FIXTURE", "utf8")
             (repo / "doneack.json").write_text(json.dumps({
                 "title": "交付", "criteria": [{"id": "PAY", "title": "核对实付", "links": ["payment.py"]}],
             }), "utf8")
@@ -61,4 +61,5 @@ class AgentTests(unittest.TestCase):
             entry = next(f for f in index["files"] if f["path"] == "payment.py")
             self.assertEqual(entry["criteria"], ["PAY"])
             self.assertEqual(entry["symbols"], [[1, "pay"]])
+            self.assertEqual(entry["findings"][0]["line"], 2)
             self.assertTrue(responses[10]["result"]["isError"])

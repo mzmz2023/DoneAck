@@ -58,19 +58,35 @@ def check(root, folder):
     wait()
     see("尚未创建验收清单")
     click("＋ 创建清单")
-    for name, kind in [("检查金额", 1), ("构建检查", 2), ("核对按钮", 0)]:
+    for name, kind in [("检查金额", 1), ("构建检查", 2)]:
         click("＋ 添加验收项")
         pop = next(x for x in children(root) if isinstance(x, tk.Toplevel))
         entries = [x for x in children(pop) if type(x) is ttk.Entry]
         entries[1].insert(0, name)
         entries[2].insert(0, "核对边界值")
         next(x for x in children(pop) if isinstance(x, tk.Text)).insert("1.0", "tests/test_amount.py")
+        if kind == 1:
+            boxes = [x for x in children(pop) if isinstance(x, tk.Text)]
+            boxes[-1].insert("1.0", "test_amount.Amount.test_amount")
         next(x for x in children(pop) if isinstance(x, ttk.Combobox)).current(kind)
         click("确定")
+    notes = folder / "需求.md"
+    notes.write_text("# 项目\n- [ ] 核对按钮；查看订单", "utf-8-sig")
+    click("导入需求")
+    with patch.object(gui.filedialog, "askopenfilename", return_value=str(notes)):
+        click("读取文件")
+    pop = next(x for x in children(root) if isinstance(x, tk.Toplevel))
+    preview = [x for x in children(pop) if isinstance(x, tk.Text)][-1]
+    assert preview.get("1.0", "end-1c") == "核对按钮\n查看订单"
+    preview.delete("1.end", "end")
+    click("追加到清单")
+    assert not (project / "doneack.json").exists()
     with patch.object(gui.messagebox, "askyesno", return_value=True):
         click("创建清单")
     assert [x["kind"] for x in app.report["criteria"]] == ["unittest", "command", "manual"]
     assert app.report["criteria"][0]["links"] == ["tests/test_amount.py"]
+    assert app.report["criteria"][0]["tests"] == ["test_amount.Amount.test_amount"]
+    assert app.report["criteria"][2]["title"] == "核对按钮"
     with patch.object(gui, "open_page") as opened:
         click("项目拆解")
         assert opened.call_args.args[1] == "#structure"

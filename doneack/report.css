@@ -1316,6 +1316,26 @@ dialog::backdrop {
 }
 #mapFiles code { background: #f1f5fa; color: #355573; }
 #mapFiles .mapTag:hover { background: #cbeee1; }
+.reviewHint, .proof p.reviewHint {
+  padding: 9px 12px;
+  background: #fff4e7;
+  color: #974315;
+  border-left: 3px solid #e6a651;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 10px 0 0;
+}
+.caseProof {
+  margin-top: 10px;
+  border-top: 1px solid #8198a840;
+  padding-top: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.caseProof summary { cursor: pointer; font-weight: 600; }
+.caseProof[open] { max-height: 190px; overflow: auto; }
+.proof .caseProof p { margin-left: 0; }
 #inspectLinks { margin-bottom: 12px; }
 @media (max-width: 760px) {
   .mapGrid { grid-template-columns: minmax(0, 1fr); }
@@ -1492,6 +1512,7 @@ dialog::backdrop {
 }
 .pill.rework,
 .pill.failed,
+.pill.incomplete,
 .pill.stale,
 .pill.missing {
   background: #fff0e7;

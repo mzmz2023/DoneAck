@@ -18,7 +18,7 @@ WARN = "#a44821"
 FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "sans-serif"
 KINDS = {"manual": "人工检查", "unittest": "Python 测试", "command": "命令检查"}
 STATUS = {"manual": "待人工确认", "ready": "证据就绪", "stale": "需重新验证",
-          "failed": "执行失败", "missing": "缺少记录"}
+          "failed": "执行失败", "missing": "缺少记录", "incomplete": "证据不足"}
 PAGES = ["工作台", "验收清单", "任务快照", "执行检查", "审查报告", "回执复核"]
 
 
@@ -84,7 +84,7 @@ def table(parent, columns, rows, height=6):
     tree.tag_configure("issue", foreground=WARN)
     tree.tag_configure("ready", foreground=TEAL)
     for i, row in enumerate(rows):
-        tag = "issue" if row[-1] in ("缺少记录", "需重新验证", "执行失败", "需返工") else (
+        tag = "issue" if row[-1] in ("缺少记录", "需重新验证", "执行失败", "证据不足", "需返工") else (
             "ready" if row[-1] in ("证据就绪", "已接受") else "")
         tree.insert("", "end", iid=str(i), values=row, tags=(tag,))
 
@@ -321,6 +321,9 @@ class Workspace:
         card = self.card(fill="both", expand=True)
         header = panel(card)
         label(header, "验收项与证据", 17, INK, True, side="left")
+        flagged = sum(bool(f.get("findings")) for f in r["structure"])
+        if flagged:
+            label(header, f"项目拆解中有 {flagged} 个文件需复查", 13, WARN, side="left", padx=12)
         if rows:
             button(header, "执行检查", lambda: self.show(3), side="right")
             table(card, {"编号": -95, "验收标准": 230, "验证方式": -112, "当前状态": -115},
@@ -332,7 +335,7 @@ class Workspace:
     def checklist(self):
         if self.draft is None:
             self.draft = [
-                {k: v for k, v in row.items() if k in ("id", "kind", "title", "watch", "links", "how")}
+                {k: v for k, v in row.items() if k in ("id", "kind", "title", "watch", "links", "how", "tests")}
                 for row in self.report["criteria"]
             ]
             self.title = tk.StringVar(value=self.report["title"])
@@ -349,7 +352,63 @@ class Workspace:
                      [(r["id"], r["title"], KINDS[r["kind"]], ", ".join(r.get("watch", [])) or "全部文件")
                       for r in rows])
         if not rows:
-            label(card, "点击「添加验收项」定义第一条需求", 14, MUTED, anchor="center", pady=6)
+            label(card, "导入原始需求，或手动添加第一条验收项", 14, MUTED, anchor="center", pady=6)
+
+        def import_notes():
+            pop = tk.Toplevel(self.window, bg=WHITE, padx=20, pady=16)
+            pop.title("从原始需求生成草稿")
+            pop.transient(self.window)
+            pop.grab_set()
+            label(pop, "粘贴需求、对话或 Issue 内容，也可读取 UTF-8 文本文件。", 14, INK, True)
+            notes = tk.Text(pop, height=6, width=65, font=font(), relief="solid", bd=1)
+            notes.pack(fill="both", expand=True, pady=8)
+            notes.focus_set()
+            controls = panel(pop)
+            label(pop, "按行和分号拆分，去除列表标记、标题、代码块和重复项。请核对原文并编辑下方草稿。",
+                  13, MUTED, pady=(14, 6))
+            preview = tk.Text(pop, height=7, width=65, font=font(), relief="solid", bd=1)
+            preview.pack(fill="both", expand=True)
+            feedback = label(pop, "每行一项，默认人工验收。确认后仅追加到草稿。", 13, MUTED, pady=8)
+
+            def split():
+                lines = acceptance.requirements(notes.get("1.0", "end"))
+                preview.delete("1.0", "end")
+                preview.insert("1.0", "\n".join(lines))
+                feedback.configure(text=f"提取到 {len(lines)} 条候选需求，清单还可添加 {80 - len(rows)} 条。")
+
+            def load_file():
+                name = filedialog.askopenfilename(parent=pop, title="选择需求文档",
+                                                   filetypes=[("需求文档", "*.md *.txt *.markdown")])
+                if not name:
+                    return
+                try:
+                    path = Path(name)
+                    if path.stat().st_size > 256 * 1024:
+                        raise ValueError("请选择不超过 256 KiB 的文件。")
+                    source = path.read_text("utf-8-sig")
+                except (OSError, ValueError) as err:
+                    messagebox.showerror("无法读取需求", str(err), parent=pop)
+                    return
+                notes.delete("1.0", "end")
+                notes.insert("1.0", source)
+                split()
+
+            def append():
+                lines = [s.strip() for s in preview.get("1.0", "end").splitlines() if s.strip()]
+                if not lines or len(lines) + len(rows) > 80 or any(not acceptance.valid_text(s, 300) for s in lines):
+                    feedback.configure(text="请核对草稿。至少新增一项，每项最多 300 字，合计不超过 80 项。", fg=WARN)
+                    return
+                used = {r["id"] for r in rows}
+                ids = (f"AC-{n:02}" for n in range(1, 81) if f"AC-{n:02}" not in used)
+                rows.extend(dict(id=next(ids), title=s, kind="manual") for s in lines)
+                pop.destroy()
+                self.show(1)
+
+            button(controls, "读取文件", load_file)
+            button(controls, "拆分并预览", split, padx=8)
+            footer = panel(pop)
+            button(footer, "追加到清单", append, True, side="right")
+            button(footer, "取消", pop.destroy, side="right", padx=8)
 
         def edit(i=None):
             used = {r["id"] for r in rows}
@@ -378,6 +437,10 @@ class Workspace:
             paths = tk.Text(pop, height=2, width=50, font=font(), relief="solid", bd=1)
             paths.insert("1.0", "\n".join(row.get("watch", [])))
             paths.pack(fill="x")
+            label(pop, "Python 测试绑定（每行一个完整用例名，如 test_pay.Pay.test_fee）", 13, MUTED, pady=(10, 5))
+            tests = tk.Text(pop, height=2, width=50, font=font(), relief="solid", bd=1)
+            tests.insert("1.0", "\n".join(row.get("tests", [])))
+            tests.pack(fill="x")
 
             def apply():
                 item = dict(id=ident.get().strip(), title=title.get().strip(),
@@ -390,6 +453,9 @@ class Workspace:
                 linked = [s.strip() for s in links.get("1.0", "end").splitlines() if s.strip()]
                 if linked:
                     item["links"] = linked
+                names = [s.strip() for s in tests.get("1.0", "end").splitlines() if s.strip()]
+                if names:
+                    item["tests"] = names
                 updated = rows.copy()
                 if i is None:
                     updated.append(item)
@@ -433,6 +499,7 @@ class Workspace:
 
         tree.bind("<Double-1>", lambda _: edit(selected(tree)) if tree.selection() else None)
         button(actions, "＋ 添加验收项", edit)
+        button(actions, "导入需求", import_notes, padx=(8, 0))
         button(actions, "编辑", lambda: edit(selected(tree)), padx=8)
         button(actions, "移除", remove)
         button(actions, "另存清单" if existing else "创建清单", save, True, side="right")
@@ -487,7 +554,9 @@ class Workspace:
             if item["kind"] == "unittest":
                 folder = field(panel(inputs, side="left", expand=True), "测试目录", "tests", 14)
                 pattern = field(panel(inputs, side="left", padx=10, expand=True), "文件模式", "test*.py", 15)
-                match = field(panel(inputs, side="left", expand=True), "测试名包含（可选）", width=15)
+                names = item.get("tests", [])
+                match = field(panel(inputs, side="left", expand=True), "测试名包含（可选）",
+                              names[0] if len(names) == 1 else "", width=15)
             else:
                 cmd = field(inputs, "本机命令（无需交互，不支持管道或重定向）")
                 label(inputs, '例如 npm run build。含空格的路径请加双引号，Windows 路径可用 / 。', 12, MUTED, pady=(6, 0))
@@ -515,9 +584,11 @@ class Workspace:
 
                 def finished(result):
                     code, output, self.report = result
-                    self.output = f"{description}  ·  退出码 {code}\n{output}"
+                    row = next((r for r in self.report["criteria"] if r["id"] == item["id"]), {})
+                    missing = "尚未通过：" + "、".join(row["unmet"]) + "\n" if row.get("unmet") else ""
+                    self.output = f"{description}  ·  退出码 {code}\n{missing}{output}"
                     show_output()
-                    status = next((r["status"] for r in self.report["criteria"] if r["id"] == item["id"]), None)
+                    status = row.get("status")
                     result_label.configure(text=STATUS.get(status, f"退出码 {code}"),
                                            fg=TEAL if status == "ready" else WARN if status or code else MUTED)
 

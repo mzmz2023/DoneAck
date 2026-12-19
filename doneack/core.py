@@ -16,6 +16,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import hints
+
 MAX_FILE = 256 * 1024
 MAX_LINES = 5000
 MAX_SCAN = 320 * 1024 * 1024
@@ -275,14 +277,19 @@ def outline(path, data=None, deleted=False):
     else:
         role = "其他"
     symbols = []
+    result = dict(path=path, role=role, symbols=symbols, deleted=deleted)
     if ext in SOURCE and data and not text_reason(path, data):
-        for line, content in enumerate(data.decode("utf8").splitlines(), 1):
+        lines = data.decode("utf8").splitlines()
+        findings = hints.scan(lines, role == "测试")
+        if findings:
+            result["findings"] = findings
+        for line, content in enumerate(lines, 1):
             match = DECLARATION.match(content)
             if match:
                 symbols.append([line, match[1] or match[2]])
                 if len(symbols) >= 12:
                     break
-    return dict(path=path, role=role, symbols=symbols, deleted=deleted)
+    return result
 
 
 def worktree(root, *, keep=True, baseline=None, structure=None):
@@ -427,6 +434,33 @@ def drop_snapshot(root, tag):
         (folder / (tag + ext)).unlink(missing_ok=True)
 
 
+def track_cases(folder, item, stats, stable):
+    """Carry evidence across filters and edits, independently of the 40-row history view."""
+    from . import acceptance as ac
+
+    binding = ac.digest(item)
+    previous = {}
+    for path in sorted(folder.glob("*.json"), reverse=True):
+        record = read_json(path)
+        if record.get("binding") == binding:
+            previous = record
+            break
+    cases = stats.get("cases", {})
+    failed = {t for t, result in cases.items() if result in ("failed", "error", "unexpected")
+              and not t.startswith("unittest.loader._FailedTest.") and "(" not in t}
+    passed = {t for t, result in cases.items() if result == "passed"}
+    pending = set(previous.get("pending", [])) | failed
+    if stable:
+        pending -= passed
+    if not item.get("tests"):
+        stats["baseline"] = previous.get("baseline") or sorted(failed | passed)
+    peak = previous.get("peak", {})
+    for name, count in stats.get("assertions", {}).items():
+        peak[name] = max(peak.get(name, 0), count)
+    stats.update(binding=binding, pending=sorted(pending), peak=peak,
+                 weakened=sorted(t for t, n in stats.get("assertions", {}).items() if n < peak[t]))
+
+
 def check(root, cmd, label="", *, criterion="", unit=None, log=None):
     """Only an explicit caller can start a process. Never run plan text."""
     from . import acceptance as ac
@@ -483,12 +517,22 @@ def check(root, cmd, label="", *, criterion="", unit=None, log=None):
                     for k, v in raw.items()
                     if k in ("ran", "skipped", "expectedFailures") and type(v) is int
                 }
+                cases = raw.get("cases", {})
+                if (isinstance(cases, dict) and len(cases) <= 2000 and
+                        all(ac.valid_text(t, 300) and v in ("passed", "failed", "error", "skipped",
+                                                            "expected", "unexpected")
+                            for t, v in cases.items())):
+                    stats["cases"] = cases
+                    stats["assertions"] = {t: n for t, n in raw.get("assertions", {}).items()
+                                           if t in cases and type(n) is int and n >= 0}
             if code == 0 and stats.get("ran", 0) < 1:
                 code = 5
     try:
         after = ac.scope(worktree(root, keep=False), item)
     except LensError:
         after = "unknown"
+    if item and unit is not None:
+        track_cases(folder, item, stats, before == after)
     key = str(time.time_ns()) + "-" + os.urandom(4).hex()
     record = dict(
         time=start,
@@ -524,6 +568,7 @@ def records(root, fp, plan=None, tree=None):
         cid = item.get("criterion")
         if len(items) >= 40 and cid not in pending:
             continue
+        details = ac.CASE_FIELDS if cid in pending else ()
         pending.discard(cid)
         expected = fp
         if cid:
@@ -558,6 +603,7 @@ def records(root, fp, plan=None, tree=None):
                     "ran",
                     "skipped",
                     "expectedFailures",
+                    *details,
                 )
                 if k in item
             }
@@ -667,6 +713,7 @@ def review(root, base="HEAD"):
     if len(candidates) > MAX_PATHS:
         raise LensError("变动路径过多，请缩小比较范围。")
     files = []
+    test_changes = {}
     rows, budget = MAX_ROWS, MAX_PREVIEW
     # Bounded batches prevent deleted or CRLF-normalized files from exhausting memory.
     for i in range(0, len(candidates), 40):
@@ -679,6 +726,10 @@ def review(root, base="HEAD"):
             if item:
                 if item["status"] == "D" and not secret(path) and before[path]["mode"] != "120000":
                     structure.append(outline(path, deleted=True))
+                if item["test"] and not item["partial"]:
+                    hint = hints.removed_assertions(item["rows"])
+                    if hint:
+                        test_changes[path] = hint
                 rows -= len(item["rows"])
                 budget -= sum(len(row[-1]) for row in item["rows"])
                 files.append(item)
@@ -686,6 +737,9 @@ def review(root, base="HEAD"):
                     raise LensError("变动文件超过 1500 个，请缩小比较范围。")
             if path in before:
                 before[path].pop("body", None)
+    for entry in structure:
+        if entry["path"] in test_changes:
+            entry.setdefault("findings", []).append(test_changes[entry["path"]])
     fp = fingerprint(after)
     branch = (
         git(root, "symbolic-ref", "--short", "-q", "HEAD", optional=True)
@@ -696,6 +750,8 @@ def review(root, base="HEAD"):
     identity = hashlib.sha256((str(root) + detail + fp).encode()).hexdigest()
     checks = records(root, fp, plan, after)
     criteria = ac.summarize(plan, checks)
+    # Detailed case lists are already included in the matching criterion.
+    checks = [{k: v for k, v in c.items() if k not in ac.CASE_FIELDS} for c in checks]
     revision = ac.digest([fp, head, branch, plan, criteria])
     for row in criteria:
         try:
