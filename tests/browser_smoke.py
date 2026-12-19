@@ -46,6 +46,37 @@ def check(browser, folder):
     page.locator('[data-item="2"]').click()
     expect(page.locator("#inspector .caseProof")).to_contain_text("test_coupons.TestCoupon.test_negative_rate")
     expect(page.locator("#inspector .caseProof")).to_contain_text("静态断言 1")
+    page.click("#inspectFeature")
+    expect(page.locator("#featureList button")).to_have_count(2)
+    expect(page.locator(".scenarios button")).to_have_count(3)
+    expect(page.locator(".flow li")).to_have_count(3)
+    page.set_viewport_size({"width": 901, "height": 810})
+    assert page.locator(".flow").evaluate("e => e.scrollWidth <= e.clientWidth")
+    page.set_viewport_size({"width": 1360, "height": 850})
+    expect(page.locator(".flow")).to_contain_text("实付仍为 100 元")
+    expect(page.locator(".evidenceBox")).to_contain_text("检查失败")
+    page.click(".related summary")
+    expect(page.locator(".related")).to_contain_text("checkout/orders.py 引用 checkout/coupons.py")
+    page.click(".related button")
+    expect(page.locator(".evidenceBox")).to_contain_text("亲自操作")
+    page.locator("#featureList button").first.click()
+    page.click(".evidenceBox summary")
+    expect(page.locator(".evidenceBox .caseProof")).to_contain_text("test_negative_rate")
+    page.click('.scenarios [data-scenario="0"]')
+    expect(page.locator(".evidenceBox")).to_contain_text("本次检查通过")
+    page.locator(".featureFiles button").first.click()
+    expect(page.locator(".focusNode")).to_contain_text("checkout/coupons.py")
+    page.locator(".importGraph button", has_text="orders.py").click()
+    expect(page.locator(".focusNode")).to_contain_text("checkout/orders.py")
+    expect(page.locator(".importGraph .connected")).to_contain_text("orders.py")
+    page.click(".focusNode button")
+    expect(page.locator("#mapFiles article")).to_have_count(1)
+    page.click("#featureTab")
+    page.fill("#nodeQuery", "checkout/coupons")
+    page.select_option("#nodeSelect", label="checkout/coupons.py")
+    page.locator(".featureFiles button", has_text="AC-03").click()
+    page.click("[data-acceptance]")
+    expect(page.locator("#accept")).to_be_disabled()
     page.click("#inspectLinks")
     expect(page.locator("#mapIntro")).to_contain_text("检查负折扣率路径")
     expect(page.locator("#mapFiles article")).to_have_count(2)
@@ -83,6 +114,9 @@ def check(browser, folder):
     share = folder / "customer.html"
     client = download(page, "#actions button:last-child", share)
     for secret in [
+        "优惠券抵扣",
+        "示例需求 · 异常折扣保护",
+        "实付仍为 100 元",
         "checkout/coupons.py",
         "coupon_discount",
         "PRIVATE-CODE",
@@ -123,6 +157,9 @@ def check(browser, folder):
     event.value.save_as(target)
     exported = json.loads(target.read_text("utf8"))
     assert exported["criteria"][2]["tests"] == ["test_coupons.TestCoupon.test_negative_rate"]
+    assert exported["criteria"][2]["feature"] == "优惠券抵扣"
+    assert exported["criteria"][2]["source"] == "示例需求 · 异常折扣保护"
+    assert len(exported["criteria"][2]["steps"]) == 3
     assert "result" not in exported["criteria"][2]
     page.set_input_files("#receive", receipt)
     page.get_by_role("button", name="应用回执").click()
@@ -138,6 +175,11 @@ def check(browser, folder):
     expect(page.locator("#importStatus")).to_contain_text("已经更新")
     page.click("#close")
     page.set_viewport_size({"width": 375, "height": 812})
+    page.click("#featureTab")
+    expect(page.locator(".scenarios")).to_contain_text("需返工")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.click("#architecture")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.click("#structureTab")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.click("#boardTab")
@@ -146,6 +188,7 @@ def check(browser, folder):
     page.fill("#job", "自己的清单")
     page.fill("#lines", "按地区筛选\n保留原链接")
     page.get_by_role("button", name="开始验收").click()
+    expect(page.locator("#featureTab")).to_be_hidden()
     page.fill("#reason", "人工检查")
     page.click("#accept")
     page.click("#moreOps")
@@ -226,8 +269,26 @@ def git_rounds(browser, folder):
         client.close()
         return str(receipt)
 
+    (repo / "doneack.json").unlink()
+    report("无清单.html")
+    page.click("#featureTab")
+    expect(page.locator("#featureList")).to_contain_text("还没有清单")
+    expect(page.locator(".focusNode")).to_contain_text("amount.py")
+    payload = "</script><img src=x onerror=alert(1)>"
+    example = {"title": "测试", "criteria": [{"id": "A", "title": "例子", "feature": payload,
+                                          "source": payload, "steps": [payload] * 5, "links": ["absent.py"]}]}
+    (repo / "doneack.json").write_text(json.dumps(example), "utf8")
+    report("不可信.html")
+    page.click("#featureTab")
+    expect(page.locator(".flow")).to_contain_text(payload)
+    expect(page.locator("#featureMap img")).to_have_count(0)
+    expect(page.locator(".lost")).to_contain_text("未找到或已过滤")
+    (repo / "doneack.json").write_text(json.dumps(plan), "utf8")
     run_check()
     report("初审.html")
+    page.click("#featureTab")
+    expect(page.locator(".scenarioDetail")).to_contain_text("清单未提供具体步骤")
+    page.click("#boardTab")
     page.fill("#observed", "旧金额")
     page.click('[data-item="1"]')
     page.fill("#observed", "按钮可辨认")

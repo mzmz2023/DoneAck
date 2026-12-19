@@ -1819,6 +1819,176 @@ dialog::backdrop {
     width: 22px;
   }
 }
+
+/* Business scenarios and local imports in the private report */
+#featureMap {
+  display: grid;
+  grid-template-columns: minmax(210px, 23%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.featureRail, #featureBody {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: white;
+  min-width: 0;
+}
+.featureRail { padding: 12px; }
+#featureMap button { white-space: normal; text-align: left; }
+.featureRail button {
+  width: 100%;
+  justify-content: start;
+  padding: 12px;
+  border-radius: 8px;
+}
+#architecture { font-weight: 650; }
+.featureRail h2 { margin: 20px 12px 8px; font-size: 12px; color: var(--muted); }
+#featureList { max-height: 60vh; overflow: auto; }
+#featureList button { display: grid; gap: 5px; }
+#featureMap small, #featureMap p { font-size: 13px; color: var(--muted); }
+#featureMap strong, .lost { color: var(--red); font: 600 13px var(--sans); letter-spacing: normal; }
+#featureMap button[aria-pressed]:hover, .importGraph button:hover, .featureFiles button:hover {
+  background: #f3f8f7;
+}
+#featureMap button[aria-pressed=true] { background: var(--pale); color: var(--teal); }
+#featureBody { padding: 22px 26px; }
+.featureHeading, .featureActions, .featureFiles, .filePicker {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.featureHeading h2 { font-size: 20px; margin: 0; }
+#featureMap h3 { font-size: 15px; margin: 20px 0 12px; }
+#featureMap .featureHeading h3 { margin: 0; }
+.scenarios { margin: 15px 0 22px; max-height: 240px; overflow: auto; }
+.scenarios button {
+  display: grid;
+  grid-template-columns: minmax(55px, auto) 1fr auto;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border-bottom: 1px solid #edf1f4;
+}
+.scenarios button[aria-pressed=true] { box-shadow: inset 3px 0 var(--teal); font-weight: 650; }
+.scenarios small { font-family: var(--mono); max-width: 90px; }
+.flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 12px 28px;
+  margin: 14px 0;
+}
+.flow.longFlow { grid-template-columns: 1fr; gap: 24px; }
+.flow.longFlow li:not(:last-child)::after {
+  content: "↓";
+  position: absolute;
+  color: #7893a7;
+  font-size: 17px;
+  top: 100%;
+  left: calc(50% - 9px);
+}
+.flow.longFlow li b { display: inline-block; margin: 0 8px 0 0; }
+.flow li {
+  position: relative;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f1f6fa;
+  color: #284760;
+}
+.flow li b {
+  display: block;
+  width: 22px;
+  line-height: 22px;
+  text-align: center;
+  color: #fff;
+  font-size: 12px;
+  background: #3e647d;
+  border-radius: 50%;
+  margin-bottom: 8px;
+}
+.flow:not(.longFlow) li:not(:last-child)::after,
+.importGraph > .connected::after {
+  content: "→";
+  font-size: 19px;
+  color: #7893a7;
+  position: absolute;
+  left: calc(100% + 5px);
+  top: calc(50% - 14px);
+}
+.evidenceBox {
+  margin: 16px 0 22px;
+  padding: 14px 17px;
+  border-left: 3px solid var(--teal);
+  background: #f0f9f5;
+  color: #165746;
+}
+.evidenceBox.blocked { background: #fff4ef; border-color: #cf633d; color: #9b4023; }
+.evidenceBox summary { font-size: 13px; cursor: pointer; margin-top: 7px; }
+#featureMap .evidenceBox p { margin: 6px 0; }
+.featureFiles { margin: 10px 0; justify-content: start; }
+.featureFiles button, .importGraph button, .filePicker > * {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #285875;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.featureFiles button { flex-wrap: wrap; justify-content: start; }
+.featureActions { padding-top: 14px; border-top: 1px solid var(--line); margin-top: 18px; }
+.filePicker > * { flex: 1 1 160px; background: white; }
+.importGraph {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  margin: 18px 0 10px;
+  text-align: center;
+}
+.importGraph > div { position: relative; }
+#featureMap .importGraph h3 { font-size: 13px; margin: 6px 0 12px; }
+.importGraph button { width: 100%; display: grid; margin-bottom: 6px; }
+.focusNode { background: var(--pale); color: #075344; padding: 12px; border-radius: 9px; }
+.focusNode b { display: block; margin: 7px 0; }
+.focusNode button { background: white; }
+.roleChart > div {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 50px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.roleChart progress { width: 100%; height: 13px; accent-color: var(--teal); }
+@media (max-width: 900px) {
+  #featureMap { grid-template-columns: minmax(0, 1fr); }
+  #featureList { max-height: 160px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .featureRail h2 { margin: 6px 12px; }
+  #featureBody { padding: 15px; }
+}
+@media (max-width: 730px) {
+  .flow, .importGraph { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .flow li b { display: inline-block; margin: 0 8px 0 0; }
+  .flow:not(.longFlow) li:not(:last-child)::after, .importGraph > .connected::after {
+    content: "↓";
+    position: absolute;
+    color: #7893a7;
+    font-size: 17px;
+    top: 100%;
+    left: calc(50% - 9px);
+  }
+  .scenarios button { padding: 8px; gap: 6px; grid-template-columns: 45px 1fr auto; }
+}
+
+.related { margin: 12px 0; }
+.related summary { color: var(--teal); cursor: pointer; font-size: 13px; }
+.related button { justify-content: start; flex-wrap: wrap; padding: 6px 0; width: 100%; }
+.related button:hover b { color: var(--teal); }
 </style>
 <style id="clientStyle" media="not all">* {
   box-sizing: border-box;
@@ -1988,6 +2158,7 @@ textarea {
   </div>
   <nav id="nav" aria-label="报告视图">
     <button id="boardTab" class="active"><span data-i="checkCircle"></span>验收清单 <span id="nCriteria"></span></button>
+    <button id="featureTab"><span data-i="branch"></span>功能地图</button>
     <button id="structureTab"><span data-i="folder"></span>项目拆解</button>
     <button id="diffTab"><span data-i="code"></span>代码变更 <span id="nChanges"></span></button>
     <button id="logTab"><span data-i="flask"></span>执行记录 <span id="nLogs"></span></button>
@@ -1995,6 +2166,14 @@ textarea {
     <button id="startNew">＋ 新建验收</button>
   </nav>
   <section id="board"></section>
+  <section id="featureMap" aria-label="功能地图" hidden>
+    <div class="featureRail">
+      <button id="architecture" aria-pressed="false"><span data-i="branch"></span>项目架构</button>
+      <h2>业务功能</h2>
+      <div id="featureList"></div>
+    </div>
+    <div id="featureBody"></div>
+  </section>
   <section id="projectMap" hidden>
     <div class="mapTop">
       <div><h2>项目结构与实现</h2><p id="mapCounts"></p></div>
@@ -2048,7 +2227,7 @@ textarea {
 <input type="file" hidden id="previousRound" accept=".json,application/json">
 <dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script type="application/json" id="report">{"workspace":"demo","project":"cedar-shop","branch":"feat/coupon-limit","base":"\u4f18\u60e0\u5238\u6539\u9020\u524d","detail":"\u6f14\u793a\u5feb\u7167","head":"6a34d12b","time":"2026-12-19T12:00:00+09:00","files":[{"path":"checkout/coupons.py","status":"M","test":false,"plus":9,"minus":3,"rows":[["h",0,0,"@@ -6,15 +6,21 @@"],[" ",6,6,"class Coupon:"],[" ",7,7,"    code: str"],[" ",8,8,"    percent: int"],["+",0,9,"    minimum: int = 0"],["+",0,10,"    max_discount: int | None = None"],[" ",9,11,""],[" ",10,12,""],[" ",11,13,"def coupon_discount(subtotal: int, coupon: Coupon) -\u003e int:"],["-",12,0,"    \"\"\"\u8ba1\u7b97\u4f18\u60e0\u91d1\u989d\u3002\"\"\""],["-",13,0,"    if subtotal \u003c= 0:"],["+",0,14,"    \"\"\"\u8fbe\u5230\u8d77\u7528\u95e8\u69db\u540e\uff0c\u6309\u4f18\u60e0\u5238\u4e0a\u9650\u8ba1\u7b97\u62b5\u6263\u91d1\u989d\u3002\"\"\""],["+",0,15,"    if subtotal \u003c coupon.minimum or subtotal \u003c= 0:"],[" ",14,16,"        return 0"],[" ",15,17,""],["+",0,18,"    # TODO: \u5904\u7406\u8d1f\u6298\u6263\u7387"],[" ",16,19,"    discount = subtotal * coupon.percent // 100"],["-",17,0,"    return discount"],["+",0,20,"    if coupon.max_discount is not None:"],["+",0,21,"        discount = min(discount, coupon.max_discount)"],["+",0,22,""],["+",0,23,"    return min(discount, subtotal)"],[" ",18,24,""],[" ",19,25,""],[" ",20,26,"def total_due(subtotal: int, coupon: Coupon) -\u003e int:"]],"reason":"","mode":"","partial":false},{"path":"checkout/orders.py","status":"M","test":false,"plus":5,"minus":2,"rows":[["h",0,0,"@@ -1,6 +1,9 @@"],[" ",1,1,"from .coupons import total_due"],[" ",2,2,""],[" ",3,3,""],["-",4,0,"def order_total(items, coupon):"],["+",0,4,"def order_total(items, coupon, shipping=0):"],["+",0,5,"    \"\"\"\u8fd0\u8d39\u5355\u72ec\u7ed3\u7b97\uff0c\u4e0d\u53c2\u4e0e\u4f18\u60e0\u3002\"\"\""],[" ",5,6,"    amount = sum(items)"],["-",6,0,"    return total_due(amount, coupon)"],["+",0,7,"    if not coupon:"],["+",0,8,"        return amount + shipping"],["+",0,9,"    return total_due(amount, coupon) + shipping"]],"reason":"","mode":"","partial":false},{"path":"config/defaults.json","status":"M","test":false,"plus":3,"minus":1,"rows":[["h",0,0,"@@ -1,4 +1,6 @@"],[" ",1,1,"{"],[" ",2,2,"  \"currency\": \"CNY\","],["-",3,0,"  \"discount\": 10"],["+",0,3,"  \"discount\": 15,"],["+",0,4,"  \"minimum\": 15000,"],["+",0,5,"  \"max_discount\": 3000"],[" ",4,6,"}"]],"reason":"","mode":"","partial":false},{"path":"docs/coupons.md","status":"M","test":false,"plus":6,"minus":1,"rows":[["h",0,0,"@@ -1,3 +1,8 @@"],[" ",1,1,"# \u4f18\u60e0\u5238"],[" ",2,2,""],["-",3,0,"\u8ba2\u5355\u6309\u6574\u5355\u6bd4\u4f8b\u62b5\u6263\u3002"],["+",0,3,"\u8ba2\u5355\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u8fd0\u8d39\u4e0d\u8ba1\u5165\u95e8\u69db\u3002"],["+",0,4,"\u5355\u5f20\u5238\u6700\u591a\u51cf\u514d 30 \u5143\u3002"],["+",0,5,""],["+",0,6,"## \u6ce8\u610f"],["+",0,7,""],["+",0,8,"\u9000\u6b3e\u6309\u5b9e\u9645\u652f\u4ed8\u91d1\u989d\u8ba1\u7b97\u3002"]],"reason":"","mode":"","partial":false},{"path":"legacy/discount.py","status":"D","test":false,"plus":0,"minus":2,"rows":[["h",0,0,"@@ -1,2 +0,0 @@"],["-",1,0,"def discount(price, rate):"],["-",2,0,"    return price * rate // 100"]],"reason":"","mode":"","partial":false},{"path":"tests/test_coupons.py","status":"A","test":true,"plus":17,"minus":0,"rows":[["h",0,0,"@@ -0,0 +1,17 @@"],["+",0,1,"from unittest import TestCase"],["+",0,2,"from checkout.coupons import Coupon, coupon_discount"],["+",0,3,""],["+",0,4,""],["+",0,5,"class TestCoupon(TestCase):"],["+",0,6,"    def test_cap(self):"],["+",0,7,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,8,"        self.assertEqual(coupon_discount(50000, coupon), 3000)"],["+",0,9,""],["+",0,10,"    def test_threshold(self):"],["+",0,11,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,12,"        self.assertEqual(coupon_discount(14999, coupon), 0)"],["+",0,13,"        self.assertEqual(coupon_discount(15000, coupon), 2250)"],["+",0,14,""],["+",0,15,"    def test_negative_rate(self):"],["+",0,16,"        coupon = Coupon(\"INVALID\", -10)"],["+",0,17,"        self.assertEqual(coupon_discount(10000, coupon), 0)"]],"reason":"","mode":"","partial":false}],"structure":[{"path":".gitignore","role":"\u5176\u4ed6","symbols":[],"deleted":false},{"path":"checkout/coupons.py","role":"\u5b9e\u73b0","symbols":[[6,"Coupon"],[13,"coupon_discount"],[26,"total_due"]],"deleted":false,"findings":[{"line":18,"title":"\u5f85\u529e\u6807\u8bb0","advice":"\u786e\u8ba4\u662f\u5426\u6d89\u53ca\u672c\u6b21\u4ea4\u4ed8\uff0c\u6309\u9700\u6c42\u5b9e\u9645\u8d70\u4e00\u904d\u6b64\u5206\u652f\u3002"}]},{"path":"checkout/orders.py","role":"\u5b9e\u73b0","symbols":[[4,"order_total"]],"deleted":false},{"path":"config/defaults.json","role":"\u914d\u7f6e\u4e0e\u6570\u636e","symbols":[],"deleted":false},{"path":"docs/coupons.md","role":"\u6587\u6863","symbols":[],"deleted":false},{"path":"doneack.json","role":"\u914d\u7f6e\u4e0e\u6570\u636e","symbols":[],"deleted":false},{"path":"tests/test_coupons.py","role":"\u6d4b\u8bd5","symbols":[[5,"TestCoupon"],[6,"test_cap"],[10,"test_threshold"],[15,"test_negative_rate"]],"deleted":false},{"path":"legacy/discount.py","role":"\u5b9e\u73b0","symbols":[],"deleted":true}],"checks":[{"time":"2026-12-19T11:53:00+09:00","end":"2026-12-19T11:53:00+09:00","name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"state":"current","criterion":"AC-03","id":"demo-3","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:52:00+09:00","end":"2026-12-19T11:52:00+09:00","name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"state":"current","criterion":"AC-02","id":"demo-2","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:51:00+09:00","end":"2026-12-19T11:51:00+09:00","name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"state":"current","criterion":"AC-01","id":"demo-1","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0}],"id":"demo-0.2","demo":true,"title":"\u4f18\u60e0\u5238\u7ed3\u7b97 \u00b7 \u4ea4\u4ed8\u9a8c\u6536","criteria":[{"id":"AC-01","tests":["test_coupons.TestCoupon.test_cap"],"kind":"unittest","title":"\u5355\u5f20\u4f18\u60e0\u5238\u6700\u591a\u62b5\u6263 30 \u5143","how":"\u5148\u6309\u6298\u6263\u7387\u8ba1\u7b97\uff0c\u518d\u53d6\u62b5\u6263\u989d\u4e0e\u5355\u5238\u4e0a\u9650\u4e2d\u7684\u8f83\u5c0f\u503c\uff0c\u6700\u540e\u9650\u5236\u5728\u5546\u54c1\u91d1\u989d\u4ee5\u5185\u3002","links":["checkout/coupons.py","config/defaults.json","tests/test_coupons.py"],"unmet":[],"result":{"name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"time":"2026-12-19T11:51:00+09:00","ran":1,"skipped":0,"id":"demo-1","cases":{"test_coupons.TestCoupon.test_cap":"passed"},"pending":[],"assertions":{"test_coupons.TestCoupon.test_cap":1},"weakened":[]},"status":"ready","evidenceKey":"demo-evidence-1"},{"id":"AC-02","tests":["test_coupons.TestCoupon.test_threshold"],"kind":"unittest","title":"\u5546\u54c1\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u5dee 1 \u5206\u4e0d\u53ef\u7528","how":"\u7528\u5546\u54c1\u5c0f\u8ba1\u4e0e\u4ee5\u5206\u4e3a\u5355\u4f4d\u7684\u95e8\u69db\u6bd4\u8f83\u3002\u6838\u5bf9 14999 \u548c 15000 \u4e24\u4e2a\u8fb9\u754c\u503c\u3002","links":["checkout/coupons.py","tests/test_coupons.py"],"unmet":[],"result":{"name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"time":"2026-12-19T11:52:00+09:00","ran":1,"skipped":0,"id":"demo-2","cases":{"test_coupons.TestCoupon.test_threshold":"passed"},"pending":[],"assertions":{"test_coupons.TestCoupon.test_threshold":2},"weakened":[]},"status":"ready","evidenceKey":"demo-evidence-2"},{"id":"AC-03","tests":["test_coupons.TestCoupon.test_negative_rate"],"kind":"unittest","title":"\u8d1f\u6298\u6263\u7387\u4e0d\u5e94\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0","how":"\u68c0\u67e5\u8d1f\u6298\u6263\u7387\u8def\u5f84\u3002\u5f53\u524d\u8ba1\u7b97\u53ea\u9650\u5236\u6298\u6263\u4e0a\u9650\uff0c\u8d1f\u62b5\u6263\u989d\u4f1a\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0\u3002","links":["checkout/coupons.py","tests/test_coupons.py"],"unmet":["test_coupons.TestCoupon.test_negative_rate"],"result":{"name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"time":"2026-12-19T11:53:00+09:00","ran":1,"skipped":0,"id":"demo-3","cases":{"test_coupons.TestCoupon.test_negative_rate":"failed"},"pending":["test_coupons.TestCoupon.test_negative_rate"],"assertions":{"test_coupons.TestCoupon.test_negative_rate":1},"weakened":[]},"status":"failed","evidenceKey":"demo-evidence-3"},{"id":"AC-04","kind":"manual","title":"\u7ed3\u7b97\u9875\u5206\u522b\u5c55\u793a\u5546\u54c1\u91d1\u989d\u3001\u8fd0\u8d39\u548c\u4f18\u60e0\u91d1\u989d","how":"\u8ba2\u5355\u8ba1\u7b97\u5148\u6263\u4f18\u60e0\u518d\u52a0\u8fd0\u8d39\u3002\u91d1\u989d\u662f\u5426\u5206\u884c\u5c55\u793a\uff0c\u8fd8\u9700\u6253\u5f00\u7ed3\u7b97\u9875\u6838\u5bf9\u3002","links":["checkout/orders.py"],"status":"manual","evidenceKey":"demo-evidence-4"}],"revision":"DEMO-020"}</script>
+<script type="application/json" id="report">{"workspace":"demo","project":"cedar-shop","branch":"feat/coupon-limit","base":"\u4f18\u60e0\u5238\u6539\u9020\u524d","detail":"\u6f14\u793a\u5feb\u7167","head":"6a34d12b","time":"2026-12-19T12:00:00+09:00","files":[{"path":"checkout/coupons.py","status":"M","test":false,"plus":9,"minus":3,"rows":[["h",0,0,"@@ -6,15 +6,21 @@"],[" ",6,6,"class Coupon:"],[" ",7,7,"    code: str"],[" ",8,8,"    percent: int"],["+",0,9,"    minimum: int = 0"],["+",0,10,"    max_discount: int | None = None"],[" ",9,11,""],[" ",10,12,""],[" ",11,13,"def coupon_discount(subtotal: int, coupon: Coupon) -\u003e int:"],["-",12,0,"    \"\"\"\u8ba1\u7b97\u4f18\u60e0\u91d1\u989d\u3002\"\"\""],["-",13,0,"    if subtotal \u003c= 0:"],["+",0,14,"    \"\"\"\u8fbe\u5230\u8d77\u7528\u95e8\u69db\u540e\uff0c\u6309\u4f18\u60e0\u5238\u4e0a\u9650\u8ba1\u7b97\u62b5\u6263\u91d1\u989d\u3002\"\"\""],["+",0,15,"    if subtotal \u003c coupon.minimum or subtotal \u003c= 0:"],[" ",14,16,"        return 0"],[" ",15,17,""],["+",0,18,"    # TODO: \u5904\u7406\u8d1f\u6298\u6263\u7387"],[" ",16,19,"    discount = subtotal * coupon.percent // 100"],["-",17,0,"    return discount"],["+",0,20,"    if coupon.max_discount is not None:"],["+",0,21,"        discount = min(discount, coupon.max_discount)"],["+",0,22,""],["+",0,23,"    return min(discount, subtotal)"],[" ",18,24,""],[" ",19,25,""],[" ",20,26,"def total_due(subtotal: int, coupon: Coupon) -\u003e int:"]],"reason":"","mode":"","partial":false},{"path":"checkout/orders.py","status":"M","test":false,"plus":5,"minus":2,"rows":[["h",0,0,"@@ -1,6 +1,9 @@"],[" ",1,1,"from .coupons import total_due"],[" ",2,2,""],[" ",3,3,""],["-",4,0,"def order_total(items, coupon):"],["+",0,4,"def order_total(items, coupon, shipping=0):"],["+",0,5,"    \"\"\"\u8fd0\u8d39\u5355\u72ec\u7ed3\u7b97\uff0c\u4e0d\u53c2\u4e0e\u4f18\u60e0\u3002\"\"\""],[" ",5,6,"    amount = sum(items)"],["-",6,0,"    return total_due(amount, coupon)"],["+",0,7,"    if not coupon:"],["+",0,8,"        return amount + shipping"],["+",0,9,"    return total_due(amount, coupon) + shipping"]],"reason":"","mode":"","partial":false},{"path":"config/defaults.json","status":"M","test":false,"plus":3,"minus":1,"rows":[["h",0,0,"@@ -1,4 +1,6 @@"],[" ",1,1,"{"],[" ",2,2,"  \"currency\": \"CNY\","],["-",3,0,"  \"discount\": 10"],["+",0,3,"  \"discount\": 15,"],["+",0,4,"  \"minimum\": 15000,"],["+",0,5,"  \"max_discount\": 3000"],[" ",4,6,"}"]],"reason":"","mode":"","partial":false},{"path":"docs/coupons.md","status":"M","test":false,"plus":6,"minus":1,"rows":[["h",0,0,"@@ -1,3 +1,8 @@"],[" ",1,1,"# \u4f18\u60e0\u5238"],[" ",2,2,""],["-",3,0,"\u8ba2\u5355\u6309\u6574\u5355\u6bd4\u4f8b\u62b5\u6263\u3002"],["+",0,3,"\u8ba2\u5355\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u8fd0\u8d39\u4e0d\u8ba1\u5165\u95e8\u69db\u3002"],["+",0,4,"\u5355\u5f20\u5238\u6700\u591a\u51cf\u514d 30 \u5143\u3002"],["+",0,5,""],["+",0,6,"## \u6ce8\u610f"],["+",0,7,""],["+",0,8,"\u9000\u6b3e\u6309\u5b9e\u9645\u652f\u4ed8\u91d1\u989d\u8ba1\u7b97\u3002"]],"reason":"","mode":"","partial":false},{"path":"legacy/discount.py","status":"D","test":false,"plus":0,"minus":2,"rows":[["h",0,0,"@@ -1,2 +0,0 @@"],["-",1,0,"def discount(price, rate):"],["-",2,0,"    return price * rate // 100"]],"reason":"","mode":"","partial":false},{"path":"tests/test_coupons.py","status":"A","test":true,"plus":17,"minus":0,"rows":[["h",0,0,"@@ -0,0 +1,17 @@"],["+",0,1,"from unittest import TestCase"],["+",0,2,"from checkout.coupons import Coupon, coupon_discount"],["+",0,3,""],["+",0,4,""],["+",0,5,"class TestCoupon(TestCase):"],["+",0,6,"    def test_cap(self):"],["+",0,7,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,8,"        self.assertEqual(coupon_discount(50000, coupon), 3000)"],["+",0,9,""],["+",0,10,"    def test_threshold(self):"],["+",0,11,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,12,"        self.assertEqual(coupon_discount(14999, coupon), 0)"],["+",0,13,"        self.assertEqual(coupon_discount(15000, coupon), 2250)"],["+",0,14,""],["+",0,15,"    def test_negative_rate(self):"],["+",0,16,"        coupon = Coupon(\"INVALID\", -10)"],["+",0,17,"        self.assertEqual(coupon_discount(10000, coupon), 0)"]],"reason":"","mode":"","partial":false}],"structure":[{"path":".gitignore","role":"\u5176\u4ed6","symbols":[],"deleted":false},{"path":"checkout/coupons.py","role":"\u5b9e\u73b0","symbols":[[6,"Coupon"],[13,"coupon_discount"],[26,"total_due"]],"deleted":false,"findings":[{"line":18,"title":"\u5f85\u529e\u6807\u8bb0","advice":"\u786e\u8ba4\u662f\u5426\u6d89\u53ca\u672c\u6b21\u4ea4\u4ed8\uff0c\u6309\u9700\u6c42\u5b9e\u9645\u8d70\u4e00\u904d\u6b64\u5206\u652f\u3002"}]},{"path":"checkout/orders.py","role":"\u5b9e\u73b0","symbols":[[4,"order_total"]],"deleted":false,"imports":[{"path":"checkout/coupons.py","line":1}]},{"path":"config/defaults.json","role":"\u914d\u7f6e\u4e0e\u6570\u636e","symbols":[],"deleted":false},{"path":"docs/coupons.md","role":"\u6587\u6863","symbols":[],"deleted":false},{"path":"doneack.json","role":"\u914d\u7f6e\u4e0e\u6570\u636e","symbols":[],"deleted":false},{"path":"tests/test_coupons.py","role":"\u6d4b\u8bd5","symbols":[[5,"TestCoupon"],[6,"test_cap"],[10,"test_threshold"],[15,"test_negative_rate"]],"deleted":false,"imports":[{"path":"checkout/coupons.py","line":2}]},{"path":"legacy/discount.py","role":"\u5b9e\u73b0","symbols":[],"deleted":true}],"features":[{"name":"\u4f18\u60e0\u5238\u62b5\u6263","ids":["AC-01","AC-02","AC-03"]},{"name":"\u7ed3\u7b97\u660e\u7ec6","ids":["AC-04"]}],"checks":[{"time":"2026-12-19T11:53:00+09:00","end":"2026-12-19T11:53:00+09:00","name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"state":"current","criterion":"AC-03","id":"demo-3","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:52:00+09:00","end":"2026-12-19T11:52:00+09:00","name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"state":"current","criterion":"AC-02","id":"demo-2","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:51:00+09:00","end":"2026-12-19T11:51:00+09:00","name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"state":"current","criterion":"AC-01","id":"demo-1","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0}],"id":"demo-0.3","demo":true,"title":"\u4f18\u60e0\u5238\u7ed3\u7b97 \u00b7 \u4ea4\u4ed8\u9a8c\u6536","criteria":[{"id":"AC-01","feature":"\u4f18\u60e0\u5238\u62b5\u6263","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u5355\u5238\u4e0a\u9650","steps":["\u8d2d\u4e70 500 \u5143\u5546\u54c1","\u4f7f\u7528 15% \u7684\u4f18\u60e0\u5238","\u5e94\u62b5\u6263 30 \u5143\uff0c\u5b9e\u4ed8 470 \u5143"],"tests":["test_coupons.TestCoupon.test_cap"],"kind":"unittest","title":"\u5355\u5f20\u4f18\u60e0\u5238\u6700\u591a\u62b5\u6263 30 \u5143","how":"\u5148\u6309\u6298\u6263\u7387\u8ba1\u7b97\uff0c\u518d\u53d6\u62b5\u6263\u989d\u4e0e\u5355\u5238\u4e0a\u9650\u4e2d\u7684\u8f83\u5c0f\u503c\uff0c\u6700\u540e\u9650\u5236\u5728\u5546\u54c1\u91d1\u989d\u4ee5\u5185\u3002","links":["checkout/coupons.py","config/defaults.json","tests/test_coupons.py"],"unmet":[],"result":{"name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"time":"2026-12-19T11:51:00+09:00","ran":1,"skipped":0,"id":"demo-1","cases":{"test_coupons.TestCoupon.test_cap":"passed"},"pending":[],"assertions":{"test_coupons.TestCoupon.test_cap":1},"weakened":[]},"status":"ready","evidenceKey":"demo-evidence-1"},{"id":"AC-02","feature":"\u4f18\u60e0\u5238\u62b5\u6263","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u8d77\u7528\u95e8\u69db","steps":["\u9009\u8d2d 149.99 \u5143\u5546\u54c1","\u5c1d\u8bd5\u7528\u5238\uff0c\u5e94\u65e0\u6cd5\u62b5\u6263","\u518d\u52a0 1 \u5206\u94b1\uff0c\u5e94\u80fd\u7528\u5238"],"tests":["test_coupons.TestCoupon.test_threshold"],"kind":"unittest","title":"\u5546\u54c1\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u5dee 1 \u5206\u4e0d\u53ef\u7528","how":"\u7528\u5546\u54c1\u5c0f\u8ba1\u4e0e\u4ee5\u5206\u4e3a\u5355\u4f4d\u7684\u95e8\u69db\u6bd4\u8f83\u3002\u6838\u5bf9 14999 \u548c 15000 \u4e24\u4e2a\u8fb9\u754c\u503c\u3002","links":["checkout/coupons.py","tests/test_coupons.py"],"unmet":[],"result":{"name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"time":"2026-12-19T11:52:00+09:00","ran":1,"skipped":0,"id":"demo-2","cases":{"test_coupons.TestCoupon.test_threshold":"passed"},"pending":[],"assertions":{"test_coupons.TestCoupon.test_threshold":2},"weakened":[]},"status":"ready","evidenceKey":"demo-evidence-2"},{"id":"AC-03","feature":"\u4f18\u60e0\u5238\u62b5\u6263","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u5f02\u5e38\u6298\u6263\u4fdd\u62a4","steps":["\u9009\u8d2d 100 \u5143\u5546\u54c1","\u4f7f\u7528\u6298\u6263\u7387\u4e3a \u221210% \u7684\u5238","\u5e94\u62b5\u6263 0 \u5143\uff0c\u5b9e\u4ed8\u4ecd\u4e3a 100 \u5143"],"tests":["test_coupons.TestCoupon.test_negative_rate"],"kind":"unittest","title":"\u8d1f\u6298\u6263\u7387\u4e0d\u5e94\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0","how":"\u68c0\u67e5\u8d1f\u6298\u6263\u7387\u8def\u5f84\u3002\u5f53\u524d\u8ba1\u7b97\u53ea\u9650\u5236\u6298\u6263\u4e0a\u9650\uff0c\u8d1f\u62b5\u6263\u989d\u4f1a\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0\u3002","links":["checkout/coupons.py","tests/test_coupons.py"],"unmet":["test_coupons.TestCoupon.test_negative_rate"],"result":{"name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"time":"2026-12-19T11:53:00+09:00","ran":1,"skipped":0,"id":"demo-3","cases":{"test_coupons.TestCoupon.test_negative_rate":"failed"},"pending":["test_coupons.TestCoupon.test_negative_rate"],"assertions":{"test_coupons.TestCoupon.test_negative_rate":1},"weakened":[]},"status":"failed","evidenceKey":"demo-evidence-3"},{"id":"AC-04","feature":"\u7ed3\u7b97\u660e\u7ec6","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u7ed3\u7b97\u9875","steps":["\u628a\u5546\u54c1\u52a0\u5165\u8d2d\u7269\u8f66","\u9009\u62e9\u914d\u9001\u65b9\u5f0f\u5e76\u7528\u5238","\u6838\u5bf9\u7ed3\u7b97\u9875\u7684\u4e09\u884c\u91d1\u989d"],"kind":"manual","title":"\u7ed3\u7b97\u9875\u5206\u522b\u5c55\u793a\u5546\u54c1\u91d1\u989d\u3001\u8fd0\u8d39\u548c\u4f18\u60e0\u91d1\u989d","how":"\u8ba2\u5355\u8ba1\u7b97\u5148\u6263\u4f18\u60e0\u518d\u52a0\u8fd0\u8d39\u3002\u91d1\u989d\u662f\u5426\u5206\u884c\u5c55\u793a\uff0c\u8fd8\u9700\u6253\u5f00\u7ed3\u7b97\u9875\u6838\u5bf9\u3002","links":["checkout/orders.py"],"status":"manual","evidenceKey":"demo-evidence-4"}],"revision":"DEMO-030"}</script>
 <script>"use strict";
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("report").textContent),
@@ -2783,6 +2962,234 @@ document.addEventListener("keydown", (e) => {
 save();
 refresh();
 
+// Private report only. A plan describes intent. Only the board handles decisions.
+const explanations = {
+  failed: "本次检查失败。先查看失败记录，修复后用同一项重新验证。",
+  missing: "还没有执行记录。请先运行这项检查，再生成报告。",
+  incomplete: "检查命令成功了，但还有必需用例没有通过。请补跑后再判断。",
+  stale: "原有记录已不能证明当前版本。请重新检查。",
+  ready: "本次检查通过了。请核对检查内容是否覆盖这里的预期，再决定是否接受。",
+  manual: "需要你亲自操作，核对实际结果并记录所见。",
+};
+const fileNumbers = new Map(), incoming = new Map();
+let featureGroups, currentItem, focusFile, architectureOpen = false;
+
+function initFeatures() {
+  const positions = new Map(data.criteria.map((r, i) => [r.id, i]));
+  featureGroups = (data.features || data.criteria.map(r => ({name:r.title, ids:[r.id]})))
+    .map(f => ({name:f.name, items:f.ids.map(id => positions.get(id))}));
+  mapRows.forEach((row, i) => {
+    fileNumbers.set(row.path, i);
+    for (const ref of row.imports || []) {
+      if (!incoming.has(ref.path)) incoming.set(ref.path, []);
+      incoming.get(ref.path).push({path:row.path, line:ref.line});
+    }
+  });
+  $("featureTab").onclick = () => openFeature(architectureOpen ? -1 : currentItem);
+  $("architecture").onclick = () => openFeature(-1);
+  $("featureMap").onclick = event => {
+    const b = event.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+    if (d.scenario !== undefined) openFeature(Number(d.scenario));
+    if (d.node !== undefined) {
+      focusFile = Number(d.node);
+      openFeature(-1);
+    }
+    if (d.structure !== undefined) openStructure(0, mapRows[Number(d.structure)].path);
+    if (d.links !== undefined) openStructure(3 + Number(d.links));
+    if (d.acceptance !== undefined) {
+      index = Number(d.acceptance);
+      view = "all";
+      changeTab(true);
+      renderBoard();
+    }
+    if (d.browse !== undefined) openStructure(0);
+  };
+}
+
+function needsAttention(i) {
+  const r = data.criteria[i];
+  return !allowed(r) || verdict(r) === "rework";
+}
+
+function firstScenario(group) {
+  return group.items.find(needsAttention) ?? group.items.find(i =>
+    verdict(data.criteria[i]) !== "accepted") ?? group.items[0];
+}
+
+function openFeature(item) {
+  if (custom || fileBusy) return;
+  changeTab(false, false, true);
+  architectureOpen = item === -1 || !featureGroups.length;
+  if (!architectureOpen) currentItem = item ?? firstScenario(featureGroups[0]);
+  $("architecture").setAttribute("aria-pressed", architectureOpen);
+  $("featureList").innerHTML = featureGroups.map(f => {
+    const count = f.items.filter(needsAttention).length;
+    const active = !architectureOpen && f.items.includes(currentItem);
+    return '<button data-scenario="' + firstScenario(f) + '" aria-pressed="' + active + '"><b>' +
+      esc(f.name) + '</b><small>' + f.items.length + ' 个场景' +
+      (count ? ' · <strong>' + count + ' 项需处理</strong>' : '') + '</small></button>';
+  }).join("") || '<p>还没有清单。在工作台导入原始需求，填写功能名和预期步骤后重新生成。</p>';
+  if (architectureOpen) drawArchitecture();
+  else drawFeature(featureGroups.find(f => f.items.includes(currentItem)));
+  for (const list of [$("featureList"), $("featureBody").querySelector(".scenarios")]) {
+    const selected = list?.querySelector('[aria-pressed="true"]');
+    if (selected) {
+      const delta = selected.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (delta < 0 || delta + selected.offsetHeight > list.clientHeight) list.scrollTop += delta;
+    }
+  }
+}
+
+function featureSummary(group) {
+  const rows = group.items.map(i => data.criteria[i]);
+  const checked = rows.filter(r => r.status === "ready").length;
+  const blocked = rows.filter(r => !allowed(r)).length;
+  const manual = rows.length - checked - blocked;
+  const accepted = rows.filter(r => verdict(r) === "accepted").length;
+  return [
+    checked && checked + " 项检查通过",
+    blocked && blocked + " 项证据有问题",
+    manual && manual + " 项靠人工检查",
+    "已接受 " + accepted + " / " + rows.length,
+  ].filter(Boolean).join(" · ");
+}
+
+// Show a concrete reason for each suggested connection. Only consider implementation files.
+function relatedFeatures(group, row) {
+  const reasons = new Map();
+  function connect(path, reason) {
+    if (mapPaths.get(path)?.role !== "实现" || mapPaths.get(path).deleted) return;
+    for (const i of associations.get(path) || []) {
+      const other = featureGroups.find(f => f.items.includes(i));
+      if (other !== group && !reasons.has(other)) reasons.set(other, {i, reason});
+    }
+  }
+  for (const path of row.links || []) {
+    const file = mapPaths.get(path);
+    if (file?.role !== "实现" || file.deleted) continue;
+    connect(path, "共同关联 " + path);
+    for (const ref of file.imports || []) connect(ref.path, path + " 引用 " + ref.path);
+    for (const ref of incoming.get(path) || []) connect(ref.path, ref.path + " 引用 " + path);
+  }
+  if (!reasons.size) return "";
+  return '<details class="related"><summary>可能相关的功能 · ' + reasons.size +
+    '</summary><p>若改动这部分代码，建议同时核对下面的场景。</p>' +
+    Array.from(reasons, ([f, {i, reason}]) =>
+      '<button data-scenario="' + i + '"><b>' + esc(f.name) + ' →</b><small>' +
+      esc(reason) + '</small></button>').join("") + '</details>';
+}
+
+function drawFeature(group) {
+  const r = data.criteria[currentItem];
+  const steps = r.steps || [];
+  const linkedFiles = (r.links || []).map(path => {
+    const row = mapPaths.get(path);
+    if (!row || row.deleted) return '<span class="lost">' + esc(path) +
+      (row ? " · 已删除" : " · 未找到或已过滤") + '</span>';
+    const flags = row.findings?.length || 0;
+    return '<button data-node="' + fileNumbers.get(path) + '"><small>' + esc(row.role) +
+      '</small>' + esc(path) + (flags ? '<strong>' + flags + ' 条疑点</strong>' : '') + ' →</button>';
+  }).join("");
+  const decision = verdict(r);
+  const note = decision === "accepted" ? "已人工接受。" :
+    decision === "rework" ? "已退回，请先核对返工意见。" : "";
+  $("featureBody").innerHTML =
+    '<div class="featureHeading"><h2>' + esc(group.name) +
+    '</h2><small>' + featureSummary(group) + '</small></div>' +
+    '<div class="scenarios">' + group.items.map(i => {
+      const item = data.criteria[i];
+      return '<button data-scenario="' + i + '" aria-pressed="' + (i === currentItem) + '">' +
+        '<small>' + esc(item.id) + '</small><span>' + esc(item.title) + '</span>' + badge(item) + '</button>';
+    }).join("") + '</div>' +
+    '<div class="scenarioDetail"><div class="featureHeading"><h3>预期流程</h3><small>来源 · ' +
+    esc(r.source || "验收清单 " + r.id) + '（清单声明）</small></div>' +
+    (steps.length ? '<ol class="flow' + (steps.length > 3 ? ' longFlow' : '') + '">' + steps.map((s,i) =>
+      '<li><b>' + (i+1) + '</b>' + esc(s) + '</li>').join("") + '</ol>' :
+      '<p>清单未提供具体步骤。请按原始需求核对「' + esc(r.title) + '」。</p>') +
+    (r.how ? '<p class="how"><b>实现说明</b>　' + esc(r.how) + '</p>' : '') +
+    '<div class="evidenceBox' + (needsAttention(currentItem) ? ' blocked' : '') +
+    '"><b>' + esc(note || explanations[r.status]) + '</b>' +
+    (note && !allowed(r) ? '<p>' + esc(explanations[r.status]) + '</p>' : '') +
+    (r.kind === "manual" ? "" : '<details><summary>查看检查记录' +
+      (r.kind === "unittest" ? '与测试用例' : '') + '</summary><p>' + esc(detailText(r)) +
+      '</p>' + caseDetails(r) + '</details>') +
+    '</div><div class="featureHeading"><h3>关联文件</h3>' +
+    '<button class="linkBtn" data-links="' + currentItem + '">查看实现与变更 →</button></div>' +
+    '<div class="featureFiles">' + (linkedFiles || '清单未关联文件，无法定位实现。') + '</div>' +
+    relatedFeatures(group, r) +
+    '<div class="featureActions"><small>文件关联和静态疑点仅供复查。流程未自动执行。</small>' +
+    '<button class="primary" data-acceptance="' + currentItem + '">进入验收项 →</button></div></div>';
+}
+
+function drawArchitecture() {
+  const rows = mapRows.filter(r => !r.deleted);
+  const active = mapRows[focusFile] || rows.find(r => incoming.has(r.path)) ||
+    rows.find(r => r.role === "实现") || rows[0];
+  const body = $("featureBody");
+  body.innerHTML = '<div class="featureHeading"><h2>项目架构</h2>' +
+    '<button class="linkBtn" data-browse>浏览全部文件 →</button></div>';
+  if (!active) {
+    body.innerHTML += '<p>没有可展示的当前文件。请核对工作区和忽略规则。</p>';
+    return;
+  }
+  focusFile = fileNumbers.get(active.path);
+  const refs = (edges, before) => {
+    if (!edges?.length) return '<p>未识别到本地引用</p>';
+    return edges.slice(0, 24).map(ref =>
+      '<button data-node="' + fileNumbers.get(ref.path) + '">' + esc(ref.path) +
+      '<small>' + (before ? "该文件" : "中心文件") + ' L' + ref.line + '</small></button>').join("") +
+      (edges.length > 24 ? '<small>仅展示前 24 个文件</small>' : '');
+  };
+  const related = associations.get(active.path) || [];
+  const description = {
+    "实现": "这里通常放实际处理业务或展示页面的代码。",
+    "测试": "这里通常用来检查程序行为。文件存在并不能说明测试已运行。",
+    "配置与数据": "这里可能保存运行设置或数据。需核实程序是否读取了它。",
+    "文档": "这里通常记录使用说明或需求。请对照实际操作核实。",
+    "其他": "仅凭文件名还无法确定它的用途。",
+  }[active.role];
+  const links = related.map(i => '<button data-scenario="' + i + '">' +
+    esc(data.criteria[i].id + " · " + data.criteria[i].title) + '</button>').join("");
+  body.innerHTML += '<p>箭头从引用方指向被引用的文件。点选任一文件，可继续查看上下游。</p>' +
+    '<div class="filePicker"><input type="search" id="nodeQuery" placeholder="按路径查找文件" aria-label="按路径查找文件">' +
+    '<select id="nodeSelect" aria-label="选择中心文件"></select></div>' +
+    '<div class="importGraph"><div class="' + (incoming.has(active.path) ? "connected" : "") +
+    '"><h3>哪些文件引用它</h3>' + refs(incoming.get(active.path), true) +
+    '</div><div class="' + (active.imports?.length ? "connected" : "") +
+    '"><h3>当前文件</h3><div class="focusNode"><small>' +
+    esc(active.role) + '</small><b>' + esc(active.path) +
+    '</b><button data-structure="' + focusFile + '">查看代码位置 →</button></div></div>' +
+    '<div><h3>它引用哪些文件</h3>' + refs(active.imports, false) + '</div></div>' +
+    '<p>' + esc(description) + ' 当前文件关联 ' + related.length + ' 个验收场景。</p>' +
+    '<small>仅按可读的 Python 和 JS / TS 单行导入推测，可能误报或遗漏。箭头不表示运行顺序或测试覆盖。</small>' +
+    '<h3>这个文件关联哪些功能？</h3><div class="featureFiles">' + (links || "没有清单关联。") + '</div>' +
+    '<h3>项目由哪些文件组成？</h3><div class="roleChart"></div>';
+  const counts = new Map();
+  for (const row of rows) counts.set(row.role, (counts.get(row.role) || 0) + 1);
+  body.querySelector(".roleChart").innerHTML = Array.from(counts, ([role, n]) =>
+    '<div>' + esc(role) + '<progress max="' + rows.length + '" value="' + n +
+    '"></progress><b>' + n + '</b></div>').join("");
+  const select = $("nodeSelect");
+  function filterFiles() {
+    const q = $("nodeQuery").value.trim().toLowerCase();
+    const matches = rows.filter(r => r.path.toLowerCase().includes(q));
+    const shown = matches.slice(0, 100);
+    if (!q && !shown.includes(active)) shown.unshift(active);
+    select.innerHTML = '<option value="" disabled>' + (matches.length > 100 ?
+      "仅列前 100 项，请缩小范围" : matches.length ? "选择文件" : "没有匹配项") + '</option>' +
+      shown.map(r => '<option value="' + fileNumbers.get(r.path) + '">' + esc(r.path) + '</option>').join("");
+    select.value = shown.includes(active) ? String(focusFile) : "";
+  }
+  $("nodeQuery").oninput = filterFiles;
+  select.onchange = () => {
+    focusFile = Number(select.value);
+    drawArchitecture();
+  };
+  filterFiles();
+}
+
 // Offline acceptance board and portable reviewer page.
 // Only explicitly selected business evidence crosses the developer/customer boundary.
 const statuses = {
@@ -2955,13 +3362,15 @@ function feedback() {
     ),
   };
 }
-function changeTab(board, structure = false) {
+function changeTab(board, structure = false, features = false) {
+  $("featureMap").hidden = !features;
+  $("featureTab").classList.toggle("active", features);
   $("board").hidden = !board;
   $("projectMap").hidden = !structure;
-  $("developer").hidden = board || structure;
+  $("developer").hidden = board || structure || features;
   $("boardTab").classList.toggle("active", board);
   $("structureTab").classList.toggle("active", structure);
-  $("diffTab").classList.toggle("active", !board && !structure);
+  $("diffTab").classList.toggle("active", !board && !structure && !features);
 }
 
 const mapRows = data.structure || [];
@@ -2995,12 +3404,12 @@ const sections = [
 ];
 let mapIndex = 0, mapLimit = 60;
 
-function openStructure(group = mapIndex) {
+function openStructure(group = mapIndex, query = "") {
   if (custom || fileBusy) return;
   changeTab(false, true);
   mapIndex = group;
   mapLimit = 60;
-  $("mapQuery").value = "";
+  $("mapQuery").value = query;
   const removed = mapRows.filter((r) => r.deleted).length;
   text("mapCounts", (mapRows.length - removed) + " 个当前文件" +
     (removed ? " · " + removed + " 个已删除" : "") + " · " +
@@ -3019,7 +3428,8 @@ function openStructure(group = mapIndex) {
   if (delta < 0 || delta + active.offsetHeight > nav.clientHeight) nav.scrollTop += delta - 12;
   const section = sections[group], r = data.criteria[section.criterion];
   $("mapIntro").innerHTML = r
-    ? '<button class="basic" data-criterion="' + section.criterion + '">回到验收项 →</button>' +
+    ? '<button class="linkBtn" data-feature-item="' + section.criterion + '">功能流程</button>　' +
+      '<button class="basic" data-criterion="' + section.criterion + '">回到验收项 →</button>' +
       "<small>" + esc(r.id) + " · " + esc(statuses[r.status]) + "</small><h2>" + esc(r.title) +
       "</h2><p>" + esc(r.how || "清单尚未填写实现说明。") + "</p><p>" + esc(detailText(r)) + "</p>" + caseDetails(r)
     : "<h2>" + esc(section.title) + "</h2><p>" +
@@ -3027,12 +3437,12 @@ function openStructure(group = mapIndex) {
         group === 2 ? "按行检查占位代码、异常处理和测试断言。规则可能误报或漏报，请结合使用场景核实。提示不影响验收状态。" :
         !data.criteria.length ? "当前还没有验收清单。可按目录检查入口和测试，再在工作台添加验收项与关联文件。" :
         "选择验收项查看实现说明，或从文件进入代码差异。删除的文件也会列出。") + "</p>";
-  drawStructure();
+  drawStructure(query);
 }
 
-function drawStructure() {
+function drawStructure(exactPath = "") {
   const query = $("mapQuery").value.trim().toLowerCase();
-  const rows = sections[mapIndex].rows.filter((r) => !query ||
+  const rows = exactPath && mapPaths.has(exactPath) ? [mapPaths.get(exactPath)] : sections[mapIndex].rows.filter((r) => !query ||
     r.path.toLowerCase().includes(query) ||
     r.findings?.some((h) => h.title.includes(query)) ||
     r.symbols?.some(([, name]) => name.toLowerCase().includes(query)));
@@ -3061,6 +3471,7 @@ $("structureTab").onclick = () => openStructure();
 $("projectMap").onclick = (event) => {
   const b = event.target.closest("button");
   if (!b) return;
+  if (b.dataset.featureItem !== undefined) openFeature(Number(b.dataset.featureItem));
   if (b.dataset.group !== undefined) openStructure(Number(b.dataset.group));
   if (b.dataset.diff !== undefined) {
     $("find").value = "";
@@ -3088,7 +3499,7 @@ function renderBoard() {
   text("nChanges", files.length);
   text("nLogs", data.checks.length);
   $("demo").hidden = !data.demo || !!custom;
-  for (const id of ["diffTab", "structureTab", "logTab", "compare", "generated"])
+  for (const id of ["diffTab", "featureTab", "structureTab", "logTab", "compare", "generated"])
     $(id).hidden = !!custom;
   document.querySelector(".project").hidden = !!custom;
   text(
@@ -3239,6 +3650,7 @@ function inspect(r) {
     "</div><h2>" +
     esc(r.title) +
     "</h2>" +
+    (!custom ? '<button id="inspectFeature" class="linkBtn">查看功能流程 →</button>　' : "") +
     (!custom ? '<button id="inspectLinks" class="linkBtn">查看实现与关联文件 →</button>' : "") +
     (a.previous
       ? '<div class="proof danger"><b>上轮退回 · 仅内部可见</b><p class="observedText">' +
@@ -3281,6 +3693,7 @@ function inspect(r) {
     ">" +
     icon("check") +
     "接受此项</button></div>";
+  if (!custom) $("inspectFeature").onclick = () => openFeature(index);
   if (!custom) $("inspectLinks").onclick = () => openStructure(index + 3);
   if (a.photo) {
     const img = document.createElement("img");
@@ -3468,7 +3881,7 @@ function operations() {
             JSON.stringify(
               {
                 title: plan().title,
-                criteria: items().map(({ id, title, kind, watch, links, how, tests }) => ({
+                criteria: items().map(({ id, title, kind, watch, links, how, tests, feature, steps, source }) => ({
                   id,
                   title,
                   kind,
@@ -3476,6 +3889,9 @@ function operations() {
                   links,
                   how,
                   tests,
+                  feature,
+                  steps,
+                  source,
                 })),
               },
               null,
@@ -4049,10 +4465,12 @@ $("share").onclick = () => {
     ],
   );
 };
+initFeatures();
 changeTab(items().length > 0);
 renderBoard();
 if (data.demo && location.hash === "#new") newBoard();
 if (location.hash === "#logs") $("evidence").click();
+if (location.hash === "#features") openFeature();
 if (location.hash === "#structure") openStructure();
 </script>
 </body></html>

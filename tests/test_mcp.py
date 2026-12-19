@@ -18,7 +18,7 @@ class AgentTests(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
             (repo / "payment.py").write_text("def pay(): return 'PRIVATE-FIXTURE'\n# TODO: PRIVATE-FIXTURE", "utf8")
             (repo / "doneack.json").write_text(json.dumps({
-                "title": "交付", "criteria": [{"id": "PAY", "title": "核对实付", "links": ["payment.py"]}],
+                "title": "交付", "criteria": [{"id": "PAY", "title": "核对实付", "feature": "结算", "steps": ["核对金额"], "links": ["payment.py"]}],
             }), "utf8")
             config = json.loads(deploy.configuration(repo, "json"))["mcpServers"]["doneack"]
             receipt = {"schema": "doneack-review/1", "revision": core.review(repo)["revision"],
@@ -38,6 +38,8 @@ class AgentTests(unittest.TestCase):
                 ("check", {"cmd": "echo"}),
                 ("doneack_structure", {}),
                 ("doneack_structure", {"offset": -1}),
+                ("doneack_features", {}),
+                ("doneack_features", {"command": "no"}),
             ], 3):
                 requests.append({"id": i, "method": "tools/call",
                                  "params": {"name": name, "arguments": args}})
@@ -47,8 +49,8 @@ class AgentTests(unittest.TestCase):
                                capture_output=True, encoding="utf8", timeout=60, check=True)
             self.assertNotIn("PRIVATE-FIXTURE", p.stdout)
             responses = [json.loads(line) for line in p.stdout.splitlines()]
-            self.assertEqual([r["id"] for r in responses], list(range(1, 12)))
-            self.assertEqual(len(responses[1]["result"]["tools"]), 4)
+            self.assertEqual([r["id"] for r in responses], list(range(1, 14)))
+            self.assertEqual(len(responses[1]["result"]["tools"]), 5)
             self.assertEqual(responses[2]["result"]["structuredContent"]["changed_files"], 2)
             report = Path(responses[3]["result"]["structuredContent"]["report"])
             self.assertTrue(report.is_file() and not report.is_relative_to(repo))
@@ -63,3 +65,8 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(entry["symbols"], [[1, "pay"]])
             self.assertEqual(entry["findings"][0]["line"], 2)
             self.assertTrue(responses[10]["result"]["isError"])
+            features = responses[11]["result"]["structuredContent"]
+            self.assertEqual(features["features"], [{"name": "结算", "ids": ["PAY"]}])
+            self.assertEqual(features["criteria"][0]["steps"], ["核对金额"])
+            self.assertNotIn("result", features["criteria"][0])
+            self.assertTrue(responses[12]["result"]["isError"])

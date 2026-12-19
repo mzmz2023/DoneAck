@@ -11,7 +11,7 @@ const raw = page.match(/id="report">([\s\S]*?)<\/script>/)[1];
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 assert.equal(
   script.trim(),
-  ["report.js", "board.js"]
+  ["report.js", "features.js", "board.js"]
     .map((name) =>
       fs.readFileSync(path.resolve(__dirname, "../doneack/", name), "utf8"),
     )

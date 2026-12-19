@@ -109,6 +109,9 @@ def order_total(items, coupon):
             "criteria": [
                 {
                     "id": "AC-01",
+                    "feature": "优惠券抵扣",
+                    "source": "示例需求 · 单券上限",
+                    "steps": ["购买 500 元商品", "使用 15% 的优惠券", "应抵扣 30 元，实付 470 元"],
                     "tests": ["test_coupons.TestCoupon.test_cap"],
                     "kind": "unittest",
                     "title": "单张优惠券最多抵扣 30 元",
@@ -117,6 +120,9 @@ def order_total(items, coupon):
                 },
                 {
                     "id": "AC-02",
+                    "feature": "优惠券抵扣",
+                    "source": "示例需求 · 起用门槛",
+                    "steps": ["选购 149.99 元商品", "尝试用券，应无法抵扣", "再加 1 分钱，应能用券"],
                     "tests": ["test_coupons.TestCoupon.test_threshold"],
                     "kind": "unittest",
                     "title": "商品满 150 元可用券，差 1 分不可用",
@@ -125,6 +131,9 @@ def order_total(items, coupon):
                 },
                 {
                     "id": "AC-03",
+                    "feature": "优惠券抵扣",
+                    "source": "示例需求 · 异常折扣保护",
+                    "steps": ["选购 100 元商品", "使用折扣率为 −10% 的券", "应抵扣 0 元，实付仍为 100 元"],
                     "tests": ["test_coupons.TestCoupon.test_negative_rate"],
                     "kind": "unittest",
                     "title": "负折扣率不应让实付金额增加",
@@ -133,6 +142,9 @@ def order_total(items, coupon):
                 },
                 {
                     "id": "AC-04",
+                    "feature": "结算明细",
+                    "source": "示例需求 · 结算页",
+                    "steps": ["把商品加入购物车", "选择配送方式并用券", "核对结算页的三行金额"],
                     "kind": "manual",
                     "title": "结算页分别展示商品金额、运费和优惠金额",
                     "how": "订单计算先扣优惠再加运费。金额是否分行展示，还需打开结算页核对。",
@@ -221,8 +233,8 @@ class TestCoupon(TestCase):
         data.update(
             demo=True,
             workspace="demo",
-            id="demo-0.2",
-            revision="DEMO-020",
+            id="demo-0.3",
+            revision="DEMO-030",
             head="6a34d12b",
             time="2026-12-19T12:00:00+09:00",
             detail="演示快照",

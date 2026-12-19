@@ -26,6 +26,7 @@
   </div>
   <nav id="nav" aria-label="报告视图">
     <button id="boardTab" class="active"><span data-i="checkCircle"></span>验收清单 <span id="nCriteria"></span></button>
+    <button id="featureTab"><span data-i="branch"></span>功能地图</button>
     <button id="structureTab"><span data-i="folder"></span>项目拆解</button>
     <button id="diffTab"><span data-i="code"></span>代码变更 <span id="nChanges"></span></button>
     <button id="logTab"><span data-i="flask"></span>执行记录 <span id="nLogs"></span></button>
@@ -33,6 +34,14 @@
     <button id="startNew">＋ 新建验收</button>
   </nav>
   <section id="board"></section>
+  <section id="featureMap" aria-label="功能地图" hidden>
+    <div class="featureRail">
+      <button id="architecture" aria-pressed="false"><span data-i="branch"></span>项目架构</button>
+      <h2>业务功能</h2>
+      <div id="featureList"></div>
+    </div>
+    <div id="featureBody"></div>
+  </section>
   <section id="projectMap" hidden>
     <div class="mapTop">
       <div><h2>项目结构与实现</h2><p id="mapCounts"></p></div>

@@ -13,6 +13,8 @@ from .core import LensError
 PLAN_NAME = "doneack.json"
 ID = re.compile(r"[A-Z][A-Z0-9_-]{0,31}")
 KINDS = {"manual", "command", "unittest"}
+FEATURE_FIELDS = ("feature", "steps", "source")
+PLAN_FIELDS = ("id", "title", "kind", "watch", "links", "how", "tests", *FEATURE_FIELDS)
 CASE_FIELDS = ("cases", "baseline", "pending", "assertions", "weakened")
 SAMPLE = {
     "title": "项目交付验收",
@@ -89,9 +91,9 @@ def validate_plan(obj):
         raise LensError("请设置 1 至 80 条验收项。")
     seen = set()
     for item in items:
-        if not isinstance(item, dict) or set(item) - {"id", "title", "kind", "watch", "links", "how", "tests"}:
+        if not isinstance(item, dict) or set(item).difference(PLAN_FIELDS):
             raise LensError(
-                "仅支持 id、title、kind、watch、links、how、tests，禁止在清单里配置可执行命令。"
+                "仅支持 id、title、kind、watch、links、how、tests、feature、steps、source，禁止在清单里配置可执行命令。"
             )
         cid = item.get("id")
         if not isinstance(cid, str) or not ID.fullmatch(cid) or cid in seen:
@@ -105,6 +107,14 @@ def validate_plan(obj):
             )
         if "how" in item and not valid_text(item["how"], 500):
             raise LensError(f"{cid} 的 how 应为 500 字以内的单行实现说明。")
+        for key, limit in (("feature", 60), ("source", 160)):
+            if key in item and not valid_text(item[key], limit):
+                raise LensError(f"{cid} 的 {key} 应为 {limit} 字以内的单行文字。")
+        if "steps" in item:
+            steps = item["steps"]
+            if (not isinstance(steps, list) or not 1 <= len(steps) <= 12
+                    or any(not valid_text(step, 160) for step in steps)):
+                raise LensError(f"{cid} 的 steps 应含 1 至 12 个步骤，每步为 160 字以内的单行文字。")
         if "tests" in item:
             tests = item["tests"]
             if (item["kind"] != "unittest" or not isinstance(tests, list)

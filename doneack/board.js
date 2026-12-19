@@ -170,13 +170,15 @@ function feedback() {
     ),
   };
 }
-function changeTab(board, structure = false) {
+function changeTab(board, structure = false, features = false) {
+  $("featureMap").hidden = !features;
+  $("featureTab").classList.toggle("active", features);
   $("board").hidden = !board;
   $("projectMap").hidden = !structure;
-  $("developer").hidden = board || structure;
+  $("developer").hidden = board || structure || features;
   $("boardTab").classList.toggle("active", board);
   $("structureTab").classList.toggle("active", structure);
-  $("diffTab").classList.toggle("active", !board && !structure);
+  $("diffTab").classList.toggle("active", !board && !structure && !features);
 }
 
 const mapRows = data.structure || [];
@@ -210,12 +212,12 @@ const sections = [
 ];
 let mapIndex = 0, mapLimit = 60;
 
-function openStructure(group = mapIndex) {
+function openStructure(group = mapIndex, query = "") {
   if (custom || fileBusy) return;
   changeTab(false, true);
   mapIndex = group;
   mapLimit = 60;
-  $("mapQuery").value = "";
+  $("mapQuery").value = query;
   const removed = mapRows.filter((r) => r.deleted).length;
   text("mapCounts", (mapRows.length - removed) + " 个当前文件" +
     (removed ? " · " + removed + " 个已删除" : "") + " · " +
@@ -234,7 +236,8 @@ function openStructure(group = mapIndex) {
   if (delta < 0 || delta + active.offsetHeight > nav.clientHeight) nav.scrollTop += delta - 12;
   const section = sections[group], r = data.criteria[section.criterion];
   $("mapIntro").innerHTML = r
-    ? '<button class="basic" data-criterion="' + section.criterion + '">回到验收项 →</button>' +
+    ? '<button class="linkBtn" data-feature-item="' + section.criterion + '">功能流程</button>　' +
+      '<button class="basic" data-criterion="' + section.criterion + '">回到验收项 →</button>' +
       "<small>" + esc(r.id) + " · " + esc(statuses[r.status]) + "</small><h2>" + esc(r.title) +
       "</h2><p>" + esc(r.how || "清单尚未填写实现说明。") + "</p><p>" + esc(detailText(r)) + "</p>" + caseDetails(r)
     : "<h2>" + esc(section.title) + "</h2><p>" +
@@ -242,12 +245,12 @@ function openStructure(group = mapIndex) {
         group === 2 ? "按行检查占位代码、异常处理和测试断言。规则可能误报或漏报，请结合使用场景核实。提示不影响验收状态。" :
         !data.criteria.length ? "当前还没有验收清单。可按目录检查入口和测试，再在工作台添加验收项与关联文件。" :
         "选择验收项查看实现说明，或从文件进入代码差异。删除的文件也会列出。") + "</p>";
-  drawStructure();
+  drawStructure(query);
 }
 
-function drawStructure() {
+function drawStructure(exactPath = "") {
   const query = $("mapQuery").value.trim().toLowerCase();
-  const rows = sections[mapIndex].rows.filter((r) => !query ||
+  const rows = exactPath && mapPaths.has(exactPath) ? [mapPaths.get(exactPath)] : sections[mapIndex].rows.filter((r) => !query ||
     r.path.toLowerCase().includes(query) ||
     r.findings?.some((h) => h.title.includes(query)) ||
     r.symbols?.some(([, name]) => name.toLowerCase().includes(query)));
@@ -276,6 +279,7 @@ $("structureTab").onclick = () => openStructure();
 $("projectMap").onclick = (event) => {
   const b = event.target.closest("button");
   if (!b) return;
+  if (b.dataset.featureItem !== undefined) openFeature(Number(b.dataset.featureItem));
   if (b.dataset.group !== undefined) openStructure(Number(b.dataset.group));
   if (b.dataset.diff !== undefined) {
     $("find").value = "";
@@ -303,7 +307,7 @@ function renderBoard() {
   text("nChanges", files.length);
   text("nLogs", data.checks.length);
   $("demo").hidden = !data.demo || !!custom;
-  for (const id of ["diffTab", "structureTab", "logTab", "compare", "generated"])
+  for (const id of ["diffTab", "featureTab", "structureTab", "logTab", "compare", "generated"])
     $(id).hidden = !!custom;
   document.querySelector(".project").hidden = !!custom;
   text(
@@ -454,6 +458,7 @@ function inspect(r) {
     "</div><h2>" +
     esc(r.title) +
     "</h2>" +
+    (!custom ? '<button id="inspectFeature" class="linkBtn">查看功能流程 →</button>　' : "") +
     (!custom ? '<button id="inspectLinks" class="linkBtn">查看实现与关联文件 →</button>' : "") +
     (a.previous
       ? '<div class="proof danger"><b>上轮退回 · 仅内部可见</b><p class="observedText">' +
@@ -496,6 +501,7 @@ function inspect(r) {
     ">" +
     icon("check") +
     "接受此项</button></div>";
+  if (!custom) $("inspectFeature").onclick = () => openFeature(index);
   if (!custom) $("inspectLinks").onclick = () => openStructure(index + 3);
   if (a.photo) {
     const img = document.createElement("img");
@@ -683,7 +689,7 @@ function operations() {
             JSON.stringify(
               {
                 title: plan().title,
-                criteria: items().map(({ id, title, kind, watch, links, how, tests }) => ({
+                criteria: items().map(({ id, title, kind, watch, links, how, tests, feature, steps, source }) => ({
                   id,
                   title,
                   kind,
@@ -691,6 +697,9 @@ function operations() {
                   links,
                   how,
                   tests,
+                  feature,
+                  steps,
+                  source,
                 })),
               },
               null,
@@ -1264,8 +1273,10 @@ $("share").onclick = () => {
     ],
   );
 };
+initFeatures();
 changeTab(items().length > 0);
 renderBoard();
 if (data.demo && location.hash === "#new") newBoard();
 if (location.hash === "#logs") $("evidence").click();
+if (location.hash === "#features") openFeature();
 if (location.hash === "#structure") openStructure();

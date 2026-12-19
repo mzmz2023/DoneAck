@@ -1812,3 +1812,173 @@ dialog::backdrop {
     width: 22px;
   }
 }
+
+/* Business scenarios and local imports in the private report */
+#featureMap {
+  display: grid;
+  grid-template-columns: minmax(210px, 23%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.featureRail, #featureBody {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: white;
+  min-width: 0;
+}
+.featureRail { padding: 12px; }
+#featureMap button { white-space: normal; text-align: left; }
+.featureRail button {
+  width: 100%;
+  justify-content: start;
+  padding: 12px;
+  border-radius: 8px;
+}
+#architecture { font-weight: 650; }
+.featureRail h2 { margin: 20px 12px 8px; font-size: 12px; color: var(--muted); }
+#featureList { max-height: 60vh; overflow: auto; }
+#featureList button { display: grid; gap: 5px; }
+#featureMap small, #featureMap p { font-size: 13px; color: var(--muted); }
+#featureMap strong, .lost { color: var(--red); font: 600 13px var(--sans); letter-spacing: normal; }
+#featureMap button[aria-pressed]:hover, .importGraph button:hover, .featureFiles button:hover {
+  background: #f3f8f7;
+}
+#featureMap button[aria-pressed=true] { background: var(--pale); color: var(--teal); }
+#featureBody { padding: 22px 26px; }
+.featureHeading, .featureActions, .featureFiles, .filePicker {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.featureHeading h2 { font-size: 20px; margin: 0; }
+#featureMap h3 { font-size: 15px; margin: 20px 0 12px; }
+#featureMap .featureHeading h3 { margin: 0; }
+.scenarios { margin: 15px 0 22px; max-height: 240px; overflow: auto; }
+.scenarios button {
+  display: grid;
+  grid-template-columns: minmax(55px, auto) 1fr auto;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border-bottom: 1px solid #edf1f4;
+}
+.scenarios button[aria-pressed=true] { box-shadow: inset 3px 0 var(--teal); font-weight: 650; }
+.scenarios small { font-family: var(--mono); max-width: 90px; }
+.flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 12px 28px;
+  margin: 14px 0;
+}
+.flow.longFlow { grid-template-columns: 1fr; gap: 24px; }
+.flow.longFlow li:not(:last-child)::after {
+  content: "↓";
+  position: absolute;
+  color: #7893a7;
+  font-size: 17px;
+  top: 100%;
+  left: calc(50% - 9px);
+}
+.flow.longFlow li b { display: inline-block; margin: 0 8px 0 0; }
+.flow li {
+  position: relative;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f1f6fa;
+  color: #284760;
+}
+.flow li b {
+  display: block;
+  width: 22px;
+  line-height: 22px;
+  text-align: center;
+  color: #fff;
+  font-size: 12px;
+  background: #3e647d;
+  border-radius: 50%;
+  margin-bottom: 8px;
+}
+.flow:not(.longFlow) li:not(:last-child)::after,
+.importGraph > .connected::after {
+  content: "→";
+  font-size: 19px;
+  color: #7893a7;
+  position: absolute;
+  left: calc(100% + 5px);
+  top: calc(50% - 14px);
+}
+.evidenceBox {
+  margin: 16px 0 22px;
+  padding: 14px 17px;
+  border-left: 3px solid var(--teal);
+  background: #f0f9f5;
+  color: #165746;
+}
+.evidenceBox.blocked { background: #fff4ef; border-color: #cf633d; color: #9b4023; }
+.evidenceBox summary { font-size: 13px; cursor: pointer; margin-top: 7px; }
+#featureMap .evidenceBox p { margin: 6px 0; }
+.featureFiles { margin: 10px 0; justify-content: start; }
+.featureFiles button, .importGraph button, .filePicker > * {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #285875;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.featureFiles button { flex-wrap: wrap; justify-content: start; }
+.featureActions { padding-top: 14px; border-top: 1px solid var(--line); margin-top: 18px; }
+.filePicker > * { flex: 1 1 160px; background: white; }
+.importGraph {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  margin: 18px 0 10px;
+  text-align: center;
+}
+.importGraph > div { position: relative; }
+#featureMap .importGraph h3 { font-size: 13px; margin: 6px 0 12px; }
+.importGraph button { width: 100%; display: grid; margin-bottom: 6px; }
+.focusNode { background: var(--pale); color: #075344; padding: 12px; border-radius: 9px; }
+.focusNode b { display: block; margin: 7px 0; }
+.focusNode button { background: white; }
+.roleChart > div {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 50px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.roleChart progress { width: 100%; height: 13px; accent-color: var(--teal); }
+@media (max-width: 900px) {
+  #featureMap { grid-template-columns: minmax(0, 1fr); }
+  #featureList { max-height: 160px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .featureRail h2 { margin: 6px 12px; }
+  #featureBody { padding: 15px; }
+}
+@media (max-width: 730px) {
+  .flow, .importGraph { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .flow li b { display: inline-block; margin: 0 8px 0 0; }
+  .flow:not(.longFlow) li:not(:last-child)::after, .importGraph > .connected::after {
+    content: "↓";
+    position: absolute;
+    color: #7893a7;
+    font-size: 17px;
+    top: 100%;
+    left: calc(50% - 9px);
+  }
+  .scenarios button { padding: 8px; gap: 6px; grid-template-columns: 45px 1fr auto; }
+}
+
+.related { margin: 12px 0; }
+.related summary { color: var(--teal); cursor: pointer; font-size: 13px; }
+.related button { justify-content: start; flex-wrap: wrap; padding: 6px 0; width: 100%; }
+.related button:hover b { color: var(--teal); }

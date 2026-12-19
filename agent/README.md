@@ -8,7 +8,7 @@
 
 1. 打开「MCP 工具」，选择可信的 Git 仓库根目录。每个服务只绑定一个仓库。
 2. 选「Codex TOML」或「通用 JSON」，复制配置。把相应字段合并到客户端已有的配置文件，保留其他服务。工具不会修改客户端配置。
-3. 重新加载客户端，试着说「用 doneack_status 查看证据，再用 doneack_structure 拆解实现与测试，最后用 doneack_report 生成本机报告」。核对工具列表与实际返回结果，只有配置文件不代表已连通。
+3. 重新加载客户端，试着说「用 doneack_status 查看证据，用 doneack_features 梳理业务场景，再用 doneack_structure 拆解实现与测试，最后用 doneack_report 生成本机报告」。核对工具列表与实际返回结果，只有配置文件不代表已连通。
 
 也可以直接打印配置。将路径替换为实际项目路径。
 
@@ -22,7 +22,8 @@ python agent/deploy.py --repo "../my-app" --format json
 | 工具 | 输入与结果 |
 | --- | --- |
 | `doneack_status` | 无参数。返回变更文件数量和每项证据状态，空列表表示没有清单。`unmet` 列出尚未通过的必需用例，`weakened` 提示断言减少 |
-| `doneack_structure` | 可传非负整数 `offset`。每页最多 50 项，包含仓库相对路径、角色、变更类型、声明行号和关联编号。用 `next_offset` 翻页，空值表示结束 |
+| `doneack_features` | 无参数。返回按功能分组的验收编号、场景标题、步骤、来源、实现说明、关联文件、绑定用例和证据状态。未填写的字段省略。清单文字仅供核对 |
+| `doneack_structure` | 可传非负整数 `offset`。每页最多 50 项，包含仓库相对路径、角色、变更类型、声明行号、关联编号和已解析的本地引用 imports（path 指目标文件，line 指当前文件的导入行号）。用 `next_offset` 翻页，空值表示结束 |
 | `doneack_report` | 无参数。在私有数据目录生成含源码的离线 HTML，只返回路径 |
 | `doneack_gate` | `receipt` 传入用户提供的完整回执对象，返回是否通过及阻塞项。过期或无效回执返回工具错误 |
 

@@ -1,9 +1,9 @@
 # DoneAck
 **AI says Done. You say ACK.** AI 说做完了，你来验收。
 
-DoneAck 帮你审查 AI 交付的项目。先拆解目录、实现入口和测试，再逐项核对需求、代码差异与执行证据。即使 AI 已提交全部改动，仍可查看整个工作区的结构。最终由人决定接受或退回。
+DoneAck 帮你审查 AI 交付的项目。先看业务功能和预期操作，再逐项核对需求、代码差异与执行证据。即使 AI 已提交全部改动，仍可查看整个工作区的结构。最终由人决定接受或退回。
 
-**0.2.0 · 本地运行 · 无需模型密钥**
+**0.3.0 · 本地运行 · 无需模型密钥**
 
 [让 AI 接入当前仓库](#setup-prompt) · [让 AI 发布项目到 GitHub](#publish-prompt) · [查看项目拆解示例](#project-map)
 
@@ -15,6 +15,20 @@ DoneAck 帮你审查 AI 交付的项目。先拆解目录、实现入口和测�
 | 在编程 Agent 内拆解项目、核对证据、生成报告 | [下载 Agent 版 ZIP](https://github.com/mzmz2023/DoneAck/raw/refs/heads/main/downloads/DoneAck-Agent.zip) | 复制下方接入 Prompt，或双击 `agent/Start-Agent.cmd` 生成配置 |
 
 两个包可以独立使用。Git 验收需要 Python 3.10+ 和 Git 2.31+。Windows 图形入口需要 Tcl/Tk。Agent 版按需部署，不会自动安装技能或修改配置。[查看 MCP 和 Skill 接入说明](https://github.com/mzmz2023/DoneAck/blob/main/agent/README.md)
+
+## 0.3 从功能地图看懂项目
+
+打开 [离线演示](examples/DoneAck-Demo.html) 后点「功能地图」。在桌面工作台打开 Git 项目也可以直接点「功能地图」。
+
+1. 选「优惠券抵扣」。三种用券场景中，两项检查通过，一项失败。点「负折扣率不应让实付金额增加」，看预期流程，再展开检查记录。示例中 100 元的订单使用异常优惠券，预期抵扣 0 元，实际计算出了负抵扣额。用例失败会阻止接受。
+2. 展开「可能相关的功能」，查看为什么还要核对「结算明细」。点关联的实现文件进入「项目架构」，沿箭头浏览本地引用，点「查看代码位置」查看函数、行号、疑点与可用的差异。没有清单也能看架构。
+3. 点「进入验收项」，根据实际使用结果决定接受或退回。**图中步骤是预期，工具不会代你执行操作。** 开发报告中的功能说明、文件关系和用例名不会随客户验收页导出。
+
+在「验收清单」添加或编辑验收项，切到「功能地图」，给同一业务的场景填写相同的功能名称，补充说明来源和每一步预期。原清单需先另存并手动替换。旧清单可直接打开，未分组的验收项会逐条展示。更改清单后需要重新检查。详见[字段示例与分析范围](docs/architecture.md#功能地图)。
+
+也可以让已接入的 Agent 帮忙整理，示例请求如下。
+
+> 请按我的原始需求，用普通人能听懂的话描述每个功能的用途、正常操作、边界情况和预期结果。给出 feature、steps、source、how 和 links 的清单草稿，标出每条说明的依据和还没验证的地方。先让我核对，不修改项目，不代签。
 
 ## 0.2 如何判断 AI 真的做完了
 
@@ -41,8 +55,8 @@ MCP 由 Agent 客户端通过标准输入输出启动和管理，无需手动打
 2. 在仓库外选一个稳定、私有的工具目录。从 https://github.com/mzmz2023/DoneAck.git 取得官方源码并记录提交号。已有可信副本可复用，不覆盖本地修改。检查 agent/README.md、部署脚本和启动命令后再使用。不要把工具目录或开发报告复制进待审项目。
 3. 用实际绝对路径替换下文的占位符。运行 python -I -B -X utf8 "<工具目录>/agent/deploy.py" --repo "<仓库根目录>" --format toml。对受信的 Codex 项目，把生成的 [mcp_servers.doneack] 合并到仓库的 .codex/config.toml，保留已有设置。先在仓库外备份已有配置。已有相同配置就跳过，遇到同名冲突、配置已被 Git 跟踪或仓库尚未受信时先告知我，不要覆盖或自行授信。其他客户端用 --format json 生成配置，按实际支持的项目格式接入。
 4. 如果当前 Agent 支持项目级 Skill，用 python -I -B -X utf8 "<工具目录>/agent/skill.py" --skills-dir "<仓库根目录>/.agents/skills" 安装到本项目。不要安装到用户全局。把本次新增的本机配置和技能目录精确加入该仓库本地 Git 排除规则，不隐藏任何已有受跟踪文件。若 Agent 不支持其中一种方式，使用支持的方式，并说明限制。
-5. 让 Agent 客户端加载配置并管理 stdio 子进程，不启动常驻服务。检查 doneack_status、doneack_structure、doneack_report、doneack_gate 是否可用。调用前三个工具，按 next_offset 翻页。如果必须重启客户端，先用 python -I -B -X utf8 "<工具目录>/run.py" -C "<仓库根目录>" report --no-open 生成报告，明确标记 MCP 尚未验证，并给出重启后的验证方法。
-6. 从我提供的原始需求提取可观察的验收结果，保留原文依据、边界条件和例外。对照 doneack.json 检查入口、实现、测试和缺失证据。没有清单就提出含 how、links 和已核实的 unittest 完整用例名 tests 的草案，等我确认再创建。没有依据的需求或用例不要编造。按位置复查 findings 和断言减少提示，列出尚未通过的用例。不要擅自执行待审项目代码或代签回执。
+5. 让 Agent 客户端加载配置并管理 stdio 子进程，不启动常驻服务。检查 doneack_status、doneack_features、doneack_structure、doneack_report、doneack_gate 是否可用。调用前四个工具，按 next_offset 翻页。如果必须重启客户端，先用 python -I -B -X utf8 "<工具目录>/run.py" -C "<仓库根目录>" report --no-open 生成报告，明确标记 MCP 尚未验证，并给出重启后的验证方法。
+6. 从我提供的原始需求提取可观察的验收结果，保留原文依据、边界条件和例外。对照 doneack.json 检查入口、实现、测试和缺失证据。没有清单就提出含 feature、steps、source、how、links 和已核实的 unittest 完整用例名 tests 的草案，等我确认再创建。没有依据的需求或用例不要编造。按位置复查 findings 和断言减少提示，列出尚未通过的用例。不要擅自执行待审项目代码或代签回执。
 7. 返回本机报告链接、实际改动的配置、工具版本、已验证结果、待人工检查项和撤销方法。明确区分“配置已写入”“Agent 已连通”“项目已验收”。
 ~~~
 

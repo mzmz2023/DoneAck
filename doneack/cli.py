@@ -21,7 +21,7 @@ def render(report):
         "/*SCRIPT*/",
         "\n".join(
             (folder / name).read_text(encoding="utf8")
-            for name in ["report.js", "board.js"]
+            for name in ["report.js", "features.js", "board.js"]
         ),
     )
     source = source.replace(

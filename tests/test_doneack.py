@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from doneack import cli, core
+from doneack import acceptance, cli, core
 
 
 class Repository(unittest.TestCase):
@@ -57,6 +57,64 @@ class Repository(unittest.TestCase):
         self.assertEqual(self.files()["a"]["status"], "A")
         self.commit()
         self.assertEqual(self.files(), {})
+
+    def test_business_groups_and_legacy_plan(self):
+        story = dict(feature="结算", source="需求第 2 节", steps=["选择商品", "检查实付"])
+        items = [dict(id="A", title="金额", **story), dict(id="B", title="金额"),
+                 dict(id="C", title="运费", feature="结算"), dict(id="D", title="金额")]
+        path = self.put("doneack.json", json.dumps(dict(title="订单", criteria=items)))
+        self.commit()
+        report = core.review(self.root)
+        self.assertEqual(report["features"], [
+            {"name": "结算", "ids": ["A", "C"]}, {"name": "金额", "ids": ["B"]},
+            {"name": "金额", "ids": ["D"]}])
+        self.assertFalse(report["files"])
+        self.assertEqual(report["criteria"][0]["steps"], story["steps"])
+        self.assertFalse(acceptance.evaluate(report)["pass"])
+        receipt = dict(schema="doneack-review/1", revision=report["revision"],
+                       votes={x["id"]: dict(decision="accepted", note="核实") for x in items})
+        self.assertTrue(acceptance.evaluate(report, receipt)["pass"])
+        items[0]["steps"][1] = "核对金额"
+        path.write_text(json.dumps(dict(title="订单", criteria=items)), encoding="utf8")
+        with self.assertRaises(core.LensError):
+            acceptance.evaluate(core.review(self.root), receipt)
+
+    def test_business_fields_are_declarative(self):
+        for key, value in [
+            ("feature", " "), ("feature", "a" * 61), ("source", "a" * 161),
+            ("source", {}), ("steps", []), ("steps", ["a"] * 13), ("steps", ["a" * 161]),
+            ("steps", ["a\nb"]), ("steps", "one"), ("steps", [{"command": "no"}]),
+        ]:
+            with self.subTest(key=key, value=value), self.assertRaises(core.LensError):
+                acceptance.validate_plan(dict(title="测试", criteria=[{"id":"A","title":"测试",key:value}]))
+
+    def test_static_imports_are_bounded_and_filtered(self):
+        self.put("pkg/total.py", "from .prices import fee\nfrom . import prices\nfrom .. import private\n")
+        self.put("pkg/prices.py", "raise RuntimeError('PRIVATE-BODY')")
+        self.put("test.py", "import pkg.total\nimport secret\nimport removed\nimport UNRESOLVED_NAME")
+        self.put("secret.py", "pass")
+        self.put("ui/pay.ts", "import { fee } from './fee'\nimport './ambiguous'\n"
+                 "import './components'\nimport '../../outside'\nimport 'unrelated'\n")
+        self.put("ui/components/index.tsx", "export default 1;")
+        self.put("ui/fee.ts", "export const fee = 1;")
+        self.put("ui/ambiguous.js", "")
+        self.put("ui/ambiguous.ts", "")
+        self.put("outside.ts", "")
+        self.put("many.py", "".join(f"import part{i}\n" for i in range(30)))
+        for i in range(30):
+            self.put(f"part{i}.py", "")
+        removed = self.put("removed.py", "pass")
+        self.commit()
+        removed.unlink()
+        report = core.review(self.root)
+        index = {r["path"]: r.get("imports", []) for r in report["structure"]}
+        self.assertEqual(index["pkg/total.py"], [{"line": 1, "path": "pkg/prices.py"}])
+        self.assertEqual(index["test.py"], [{"line": 1, "path": "pkg/total.py"}])
+        self.assertEqual(index["ui/pay.ts"], [{"line": 1, "path": "ui/fee.ts"},
+                                              {"line": 3, "path": "ui/components/index.tsx"}])
+        self.assertEqual(len(index["many.py"]), 24)
+        for text in ("_refs", "UNRESOLVED_NAME", "PRIVATE-BODY"):
+            self.assertNotIn(text, json.dumps(report))
 
     def test_structure_includes_clean_code_without_embedding_source(self):
         self.put("src/pay.py", "def charge():\n    return 'HIDDEN-BODY'\n")
@@ -242,6 +300,15 @@ class Repository(unittest.TestCase):
         self.put("src/__pycache__/ignored.pyc", b"abc")
         self.assertFalse(self.files(second["id"]))
 
+    def test_isolated_report_launcher(self):
+        launcher = Path(__file__).resolve().parents[1] / "run.py"
+        page = self.dir / "isolated.html"
+        self.put("doneack.py", "raise SystemExit(39)")
+        subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "utf8", str(launcher),
+                        "-C", str(self.root), "report", "--no-open", "-o", str(page)],
+                       cwd=self.root, check=True)
+        self.assertIn('id="featureTab"', page.read_text("utf8"))
+
     def test_cli_smoke(self):
         path = self.dir / "project.html"
         cmd = [
@@ -405,6 +472,24 @@ class Repository(unittest.TestCase):
         path.write_text(code.replace("1, 0", "0, 0"), encoding="utf8")
         self.assertEqual(run("test_rate"), 0)
         self.assertEqual(self.status(), "ready")
+
+    def test_feature_edits_do_not_forget_failed_cases(self):
+        path = self.plan()
+        self.put("tests/test_work.py",
+                 "import unittest\nclass Work(unittest.TestCase):\n"
+                 "    def test_good(self): self.assertTrue(True)\n"
+                 "    def test_bad(self): self.fail()\n")
+        self.assertEqual(core.check(self.root, [], criterion="AC-01",
+                                    unit=("tests", "test*.py", "test_bad")), 1)
+        plan = acceptance.read_plan(self.root)
+        plan["criteria"][0].update(feature="支付", source="访谈", steps=["支付"])
+        path.write_text(json.dumps(plan), "utf8")
+        self.assertEqual(self.status(), "stale")
+        self.assertEqual(core.check(self.root, [], criterion="AC-01",
+                                    unit=("tests", "test*.py", "test_good")), 0)
+        row = core.review(self.root)["criteria"][0]
+        self.assertEqual(row["status"], "incomplete")
+        self.assertEqual(row["unmet"], ["test_work.Work.test_bad"])
 
     def test_bound_cases_must_all_pass_together(self):
         from doneack import acceptance as ac

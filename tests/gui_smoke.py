@@ -67,8 +67,12 @@ def check(root, folder):
         next(x for x in children(pop) if isinstance(x, tk.Text)).insert("1.0", "tests/test_amount.py")
         if kind == 1:
             boxes = [x for x in children(pop) if isinstance(x, tk.Text)]
-            boxes[-1].insert("1.0", "test_amount.Amount.test_amount")
+            boxes[2].insert("1.0", "test_amount.Amount.test_amount")
         next(x for x in children(pop) if isinstance(x, ttk.Combobox)).current(kind)
+        next(x for x in children(pop) if isinstance(x, ttk.Notebook)).select(1)
+        entries[3].insert(0, "订单")
+        entries[4].insert(0, "文档第 2 节")
+        [x for x in children(pop) if isinstance(x, tk.Text)][3].insert("1.0", "加入商品\n核对金额")
         click("确定")
     notes = folder / "需求.md"
     notes.write_text("# 项目\n- [ ] 核对按钮；查看订单", "utf-8-sig")
@@ -86,8 +90,13 @@ def check(root, folder):
     assert [x["kind"] for x in app.report["criteria"]] == ["unittest", "command", "manual"]
     assert app.report["criteria"][0]["links"] == ["tests/test_amount.py"]
     assert app.report["criteria"][0]["tests"] == ["test_amount.Amount.test_amount"]
+    assert app.report["features"][0] == {"name": "订单", "ids": ["AC-01", "AC-02"]}
+    assert app.report["criteria"][0]["steps"] == ["加入商品", "核对金额"]
+    assert app.report["criteria"][0]["source"] == "文档第 2 节"
     assert app.report["criteria"][2]["title"] == "核对按钮"
     with patch.object(gui, "open_page") as opened:
+        click("功能地图")
+        assert opened.call_args.args[1] == "#features"
         click("项目拆解")
         assert opened.call_args.args[1] == "#structure"
     app.show(2)

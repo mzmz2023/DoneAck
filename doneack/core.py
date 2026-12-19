@@ -14,9 +14,10 @@ import sys
 import stat
 import subprocess
 import tempfile
+from itertools import islice
 from pathlib import Path
 
-from . import hints
+from . import features, hints
 
 MAX_FILE = 256 * 1024
 MAX_LINES = 5000
@@ -280,6 +281,7 @@ def outline(path, data=None, deleted=False):
     result = dict(path=path, role=role, symbols=symbols, deleted=deleted)
     if ext in SOURCE and data and not text_reason(path, data):
         lines = data.decode("utf8").splitlines()
+        result["_refs"] = list(islice(features.candidates(path, lines), 24))
         findings = hints.scan(lines, role == "测试")
         if findings:
             result["findings"] = findings
@@ -438,7 +440,8 @@ def track_cases(folder, item, stats, stable):
     """Carry evidence across filters and edits, independently of the 40-row history view."""
     from . import acceptance as ac
 
-    binding = ac.digest(item)
+    # A revised narrative invalidates the old report, but cannot erase a failing case.
+    binding = ac.digest({k: v for k, v in item.items() if k not in ac.FEATURE_FIELDS})
     previous = {}
     for path in sorted(folder.glob("*.json"), reverse=True):
         record = read_json(path)
@@ -704,6 +707,7 @@ def review(root, base="HEAD"):
         detail = commit or "项目暂无提交"
     structure = []
     after = worktree(root, baseline=before, structure=structure)
+    features.resolve(structure)
     candidates = sorted(
         p
         for p in before.keys() | after.keys()
@@ -769,6 +773,7 @@ def review(root, base="HEAD"):
         time=now(),
         files=files,
         structure=structure,
+        features=features.group(criteria),
         checks=checks,
         id=identity,
         demo=False,
