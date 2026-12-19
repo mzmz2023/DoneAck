@@ -1,0 +1,41 @@
+# DoneAck Agent 接入
+
+解压整个 Agent 包，放到一个固定位置。需要 Python 3.10+ 和 Git 2.31+。Windows 双击 `agent/Start-Agent.cmd` 打开配置工具，需要 Tcl/Tk。命令行方式不需要图形桌面。以下命令从解压后的 DoneAck-Agent 根目录运行，在源码仓库根目录也适用。
+
+## MCP 工具
+
+1. 打开「MCP 工具」，选择可信的 Git 仓库根目录。每个服务只绑定一个仓库。
+2. 选「Codex TOML」或「通用 JSON」，复制配置。把相应字段合并到客户端已有的配置文件，保留其他服务。工具不会修改客户端配置。
+3. 重新加载客户端，试着说「用 doneack_status 查看哪些验收项还缺证据，再用 doneack_report 生成本机报告」。
+
+也可以直接打印配置。将路径替换为实际项目路径。
+
+~~~sh
+python agent/deploy.py --repo "../my-app" --format toml
+python agent/deploy.py --repo "../my-app" --format json
+~~~
+
+Codex 的 TOML 块可添加到用户配置 `~/.codex/config.toml`。通用 JSON 针对使用 `mcpServers` 的客户端。移动扩展包、Python 或仓库后需重新生成配置。停用时只移除对应的 doneack 服务条目。参见 [Codex MCP 文档](https://developers.openai.com/codex/mcp/)。
+
+| 工具 | 输入与结果 |
+| --- | --- |
+| `doneack_status` | 无参数。返回变更文件数量和每项证据状态，空列表表示没有清单 |
+| `doneack_report` | 无参数。在私有数据目录生成含源码的离线 HTML，只返回路径 |
+| `doneack_gate` | `receipt` 传入用户提供的完整回执对象，返回是否通过及阻塞项。过期或无效回执返回工具错误 |
+
+服务使用本地标准输入输出，不监听网络端口。MCP 工具没有执行命令、写入项目或代签接口。回执没有签名，复核无法证明填写者身份。回执文字可能涉及隐私，请先检查 Agent 的数据处理方式。不要将开发报告直接发给客户。
+
+## Agent Skill
+
+打开「Agent Skill」，确认目标 skills 目录，再点击「安装技能」。也可用下方任一命令安装。默认目录为 `~/.agents/skills/doneack`，自选目录传入其父目录。参见 [Codex Skills 文档](https://developers.openai.com/codex/skills/)。
+
+~~~sh
+python agent/skill.py
+python agent/skill.py --skills-dir "/path/to/agent/skills"
+~~~
+
+安装器会把技能说明和离线 CLI 一起复制。请勿单独复制模板目录。已安装的技能不依赖原压缩包、桌面程序或 MCP 服务。遇到同名目录会停止覆盖。升级时先将旧目录移到技能目录外备份，卸载时移走对应的 doneack 文件夹即可。
+
+如技能尚未显示，请重启 Agent。调用示例为「用 `$doneack` 审查当前项目，生成离线验收报告并列出阻塞项」。该方式依赖 Agent 的本机命令权限，项目检查会运行代码，只对可信项目授权。支持保存任务快照和关联测试，最终签收由人完成。
+
+本包仅供本地使用，保留所有权利，未授予开源许可。

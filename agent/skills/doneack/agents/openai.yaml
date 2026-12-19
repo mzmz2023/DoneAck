@@ -1,0 +1,4 @@
+interface:
+  display_name: "DoneAck 验收"
+  short_description: "核对本地 Git 变更和测试证据，生成验收报告并复核人工回执"
+  default_prompt: "用 $doneack 为当前仓库生成离线验收报告，列出缺失或过期的证据。"

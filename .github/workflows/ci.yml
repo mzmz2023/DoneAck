@@ -37,6 +37,7 @@ jobs:
           node-version: "22"
       - run: python examples/make_demo.py
       - run: git diff --exit-code -- examples/DoneAck-Demo.html
+      - run: python tools/bundle.py --check
       - run: node tests/report_logic.cjs
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium

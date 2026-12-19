@@ -3,6 +3,15 @@ AI says Done. You say ACK. An offline-first verification and acceptance tool for
 
 **0.1.0rc2 候选版 · 中文桌面工作台 · 本地运行 · 无需模型密钥**
 
+## 选择使用方式
+
+| 你想做什么 | 下载 | 解压后启动 |
+| --- | --- | --- |
+| 自己审查代码、查看截图、签收与返工 | [下载桌面版 ZIP](https://github.com/mzmz2023/DoneAck/raw/refs/heads/main/downloads/DoneAck-Desktop.zip) | 双击 `Start.cmd`，无需 Agent |
+| 让 Agent 通过 MCP 或 Skill 核对证据、生成报告 | [下载 Agent 版 ZIP](https://github.com/mzmz2023/DoneAck/raw/refs/heads/main/downloads/DoneAck-Agent.zip) | 双击 `agent/Start-Agent.cmd`，无需运行桌面版 |
+
+两个包可以独立使用。Git 验收需要 Python 3.10+ 和 Git 2.31+。Windows 图形入口需要 Tcl/Tk。Agent 版按需部署，不会自动安装技能或修改配置。[查看 MCP 和 Skill 接入说明](https://github.com/mzmz2023/DoneAck/blob/main/agent/README.md)
+
 AI 改完了优惠券逻辑。满 150 元能用券，差 1 分还能用吗？负折扣率会让实付金额变高吗？DoneAck 把这些问题列成验收项，展示对应的检查结果，让验收人逐条接受或退回。
 
 ## 先用一分钟试试
