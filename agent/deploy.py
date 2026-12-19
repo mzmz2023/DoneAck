@@ -68,7 +68,7 @@ def window():
         b.pack(side="left", padx=(0, 10))
         return b
 
-    label(mcp, "为一个 Git 仓库生成本地配置。Agent 可查询证据、生成报告、复核回执。")
+    label(mcp, "选择仓库并配置客户端。Agent 会启动本地服务，支持项目拆解、证据查询、报告与回执复核。")
     row = ttk.Frame(mcp)
     row.pack(fill="x", pady=(0, 10))
     repo = None
@@ -103,7 +103,7 @@ def window():
     preview.insert("end", "选择仓库后在这里预览配置。")
     preview.configure(state="disabled")
     preview.pack(fill="both", expand=True, pady=(0, 10))
-    label(mcp, "请将配置合并到 Agent 的配置文件，保留其他服务。不会自动修改配置。移动扩展目录后需重新生成。")
+    label(mcp, "将配置合并到 Agent 客户端，保留其他服务。Codex 可用受信仓库的 .codex/config.toml。保存后重新加载客户端，无需手动启动服务。")
     copy_config = button(mcp, "复制 MCP 配置", lambda: copy(preview.get("1.0", "end-1c")), True)
     copy_config.configure(state="disabled")
 

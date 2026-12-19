@@ -4,9 +4,11 @@
 
 ## MCP 工具
 
+**由 Agent 客户端管理进程。** 配置工具只生成配置。客户端加载配置时按需启动本地 `server.py` 子进程，通过 stdio 收发请求。关闭配置窗口不影响它。不要把服务作为系统服务或后台任务常驻。可直接使用 [README 中的项目接入 Prompt](https://github.com/mzmz2023/DoneAck#setup-prompt)。
+
 1. 打开「MCP 工具」，选择可信的 Git 仓库根目录。每个服务只绑定一个仓库。
 2. 选「Codex TOML」或「通用 JSON」，复制配置。把相应字段合并到客户端已有的配置文件，保留其他服务。工具不会修改客户端配置。
-3. 重新加载客户端，试着说「用 doneack_status 查看哪些验收项还缺证据，再用 doneack_report 生成本机报告」。
+3. 重新加载客户端，试着说「用 doneack_status 查看证据，再用 doneack_structure 拆解实现与测试，最后用 doneack_report 生成本机报告」。核对工具列表与实际返回结果，只有配置文件不代表已连通。
 
 也可以直接打印配置。将路径替换为实际项目路径。
 
@@ -15,15 +17,16 @@ python agent/deploy.py --repo "../my-app" --format toml
 python agent/deploy.py --repo "../my-app" --format json
 ~~~
 
-Codex 的 TOML 块可添加到用户配置 `~/.codex/config.toml`。通用 JSON 针对使用 `mcpServers` 的客户端。移动扩展包、Python 或仓库后需重新生成配置。停用时只移除对应的 doneack 服务条目。参见 [Codex MCP 文档](https://developers.openai.com/codex/mcp/)。
+建议使用受信项目的 `.codex/config.toml`。用户配置 `~/.codex/config.toml` 会使其他项目也能访问这个固定仓库。通用 JSON 针对使用 `mcpServers` 的客户端。移动扩展包、Python 或仓库后需重新生成配置。停用时只移除对应的 doneack 服务条目。参见 [Codex MCP 文档](https://developers.openai.com/codex/mcp/)。
 
 | 工具 | 输入与结果 |
 | --- | --- |
 | `doneack_status` | 无参数。返回变更文件数量和每项证据状态，空列表表示没有清单 |
+| `doneack_structure` | 可传非负整数 `offset`。每页最多 50 项，包含仓库相对路径、角色、变更类型、声明行号和关联编号。用 `next_offset` 翻页，空值表示结束 |
 | `doneack_report` | 无参数。在私有数据目录生成含源码的离线 HTML，只返回路径 |
 | `doneack_gate` | `receipt` 传入用户提供的完整回执对象，返回是否通过及阻塞项。过期或无效回执返回工具错误 |
 
-服务使用本地标准输入输出，不监听网络端口。MCP 工具没有执行命令、写入项目或代签接口。回执没有签名，复核无法证明填写者身份。回执文字可能涉及隐私，请先检查 Agent 的数据处理方式。不要将开发报告直接发给客户。
+服务使用本地标准输入输出，不监听网络端口。MCP 工具没有执行命令、写入项目或代签接口。回执没有签名，复核无法证明填写者身份。文件路径、函数名和回执文字可能涉及隐私，请先检查 Agent 的数据处理方式。不要将开发报告直接发给客户。
 
 ## Agent Skill
 

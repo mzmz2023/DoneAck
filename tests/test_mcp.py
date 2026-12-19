@@ -16,9 +16,9 @@ class AgentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder).resolve() / "验收 target"
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
-            (repo / "private.txt").write_text("PRIVATE-FIXTURE", "utf8")
+            (repo / "payment.py").write_text("def pay(): return 'PRIVATE-FIXTURE'", "utf8")
             (repo / "doneack.json").write_text(json.dumps({
-                "title": "交付", "criteria": [{"id": "PAY", "title": "核对实付"}],
+                "title": "交付", "criteria": [{"id": "PAY", "title": "核对实付", "links": ["payment.py"]}],
             }), "utf8")
             config = json.loads(deploy.configuration(repo, "json"))["mcpServers"]["doneack"]
             receipt = {"schema": "doneack-review/1", "revision": core.review(repo)["revision"],
@@ -36,6 +36,8 @@ class AgentTests(unittest.TestCase):
                 ("doneack_gate", {"receipt": dict(receipt, revision="old")}),
                 ("doneack_status", {"repo": "elsewhere"}),
                 ("check", {"cmd": "echo"}),
+                ("doneack_structure", {}),
+                ("doneack_structure", {"offset": -1}),
             ], 3):
                 requests.append({"id": i, "method": "tools/call",
                                  "params": {"name": name, "arguments": args}})
@@ -45,8 +47,8 @@ class AgentTests(unittest.TestCase):
                                capture_output=True, encoding="utf8", timeout=60, check=True)
             self.assertNotIn("PRIVATE-FIXTURE", p.stdout)
             responses = [json.loads(line) for line in p.stdout.splitlines()]
-            self.assertEqual([r["id"] for r in responses], list(range(1, 10)))
-            self.assertEqual(len(responses[1]["result"]["tools"]), 3)
+            self.assertEqual([r["id"] for r in responses], list(range(1, 12)))
+            self.assertEqual(len(responses[1]["result"]["tools"]), 4)
             self.assertEqual(responses[2]["result"]["structuredContent"]["changed_files"], 2)
             report = Path(responses[3]["result"]["structuredContent"]["report"])
             self.assertTrue(report.is_file() and not report.is_relative_to(repo))
@@ -55,3 +57,8 @@ class AgentTests(unittest.TestCase):
             self.assertTrue(responses[6]["result"]["isError"])
             self.assertTrue(responses[7]["result"]["isError"])
             self.assertEqual(responses[8]["error"]["code"], -32602)
+            index = responses[9]["result"]["structuredContent"]
+            entry = next(f for f in index["files"] if f["path"] == "payment.py")
+            self.assertEqual(entry["criteria"], ["PAY"])
+            self.assertEqual(entry["symbols"], [[1, "pay"]])
+            self.assertTrue(responses[10]["result"]["isError"])

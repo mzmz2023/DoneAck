@@ -304,6 +304,7 @@ class Workspace:
         r = self.report
         info = self.card()
         button(info, "打开验收报告   →", self.generate, True, side="right")
+        button(info, "项目拆解", lambda: self.generate(suffix="#structure"), side="right", padx=9)
         label(info, r["title"], 21, INK, True, fill="x")
         label(info, "HEAD → 工作区     ·     最近读取 " + r["time"][11:19], 13, MUTED, pady=(5, 0))
         stats = panel(self.body, pady=16)
@@ -331,7 +332,7 @@ class Workspace:
     def checklist(self):
         if self.draft is None:
             self.draft = [
-                {k: v for k, v in row.items() if k in ("id", "kind", "title", "watch")}
+                {k: v for k, v in row.items() if k in ("id", "kind", "title", "watch", "links", "how")}
                 for row in self.report["criteria"]
             ]
             self.title = tk.StringVar(value=self.report["title"])
@@ -357,7 +358,7 @@ class Workspace:
             pop = tk.Toplevel(self.window, bg=WHITE, padx=24, pady=20)
             pop.title("编辑验收项" if i is not None else "添加验收项")
             pop.transient(self.window)
-            pop.geometry(f"+{self.window.winfo_rootx()+210}+{self.window.winfo_rooty()+95}")
+            pop.geometry(f"+{self.window.winfo_rootx()+190}+{self.window.winfo_rooty()+28}")
             pop.grab_set()
             top = panel(pop, pady=(0, 14))
             ident = field(panel(top, side="left"), "编号", row["id"], 18)
@@ -367,8 +368,14 @@ class Workspace:
             kind.current(list(KINDS).index(row["kind"]))
             title = field(pop, "验收标准", row["title"], 51)
             title.focus_set()
-            label(pop, "跟踪范围（每行一个路径模式，留空跟踪全部文件）", 13, MUTED, pady=(15, 6))
-            paths = tk.Text(pop, height=4, width=50, font=font(), relief="solid", bd=1)
+            how = field(panel(pop, pady=(10, 0)), "内部实现说明（选填，记录处理步骤和边界条件）",
+                        row.get("how", ""), 51)
+            label(pop, "关联实现或测试文件（每行一个相对路径，如 src/pay.py）", 13, MUTED, pady=(10, 5))
+            links = tk.Text(pop, height=3, width=50, font=font(), relief="solid", bd=1)
+            links.insert("1.0", "\n".join(row.get("links", [])))
+            links.pack(fill="x")
+            label(pop, "跟踪范围（每行一个路径模式，留空跟踪全部文件）", 13, MUTED, pady=(10, 5))
+            paths = tk.Text(pop, height=2, width=50, font=font(), relief="solid", bd=1)
             paths.insert("1.0", "\n".join(row.get("watch", [])))
             paths.pack(fill="x")
 
@@ -378,6 +385,11 @@ class Workspace:
                 watch = [s.strip() for s in paths.get("1.0", "end").splitlines() if s.strip()]
                 if watch:
                     item["watch"] = watch
+                if how.get().strip():
+                    item["how"] = how.get().strip()
+                linked = [s.strip() for s in links.get("1.0", "end").splitlines() if s.strip()]
+                if linked:
+                    item["links"] = linked
                 updated = rows.copy()
                 if i is None:
                     updated.append(item)

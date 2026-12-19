@@ -1,3 +1,3 @@
 """DoneAck: local, task-scoped Git review."""
 
-VERSION = "0.1.0rc2"
+VERSION = "0.1.0rc3"

@@ -68,9 +68,9 @@ def validate_plan(obj):
         raise LensError("请设置 1 至 80 条验收项。")
     seen = set()
     for item in items:
-        if not isinstance(item, dict) or set(item) - {"id", "title", "kind", "watch"}:
+        if not isinstance(item, dict) or set(item) - {"id", "title", "kind", "watch", "links", "how"}:
             raise LensError(
-                "仅支持 id、title、kind、watch，禁止在清单里配置可执行命令。"
+                "仅支持 id、title、kind、watch、links、how，禁止在清单里配置可执行命令。"
             )
         cid = item.get("id")
         if not isinstance(cid, str) or not ID.fullmatch(cid) or cid in seen:
@@ -82,6 +82,17 @@ def validate_plan(obj):
             raise LensError(
                 f"{cid} 缺少标题或 kind 不属于 manual / command / unittest。"
             )
+        if "how" in item and not valid_text(item["how"], 500):
+            raise LensError(f"{cid} 的 how 应为 500 字以内的单行实现说明。")
+        links = item.get("links", [])
+        if (
+            not isinstance(links, list) or len(links) > 30
+            or any(not valid_text(p, 300) or any(c in p for c in "\\:*?")
+                   or any(part in ("", ".", "..", ".git") for part in p.split("/"))
+                   for p in links)
+            or len(set(links)) != len(links)
+        ):
+            raise LensError(f"{cid} 的 links 需为最多 30 个不重复的仓库相对文件路径。")
         watch = item.get("watch", [])
         if (
             not isinstance(watch, list)
@@ -122,7 +133,8 @@ def scope(tree, item):
     if not matched:
         raise LensError(f"{item['id']} 的 watch 没有匹配任何路径。")
     matched.update(
-        {name: v for name, v in tree.items() if name == PLAN_NAME or test_file(name)}
+        {name: v for name, v in tree.items()
+         if name == PLAN_NAME or test_file(name) or name in item.get("links", [])}
     )
     return fingerprint(matched)
 

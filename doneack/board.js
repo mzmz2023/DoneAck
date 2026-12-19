@@ -147,12 +147,119 @@ function feedback() {
     ),
   };
 }
-function changeTab(board) {
+function changeTab(board, structure = false) {
   $("board").hidden = !board;
-  $("developer").hidden = board;
+  $("projectMap").hidden = !structure;
+  $("developer").hidden = board || structure;
   $("boardTab").classList.toggle("active", board);
-  $("diffTab").classList.toggle("active", !board);
+  $("structureTab").classList.toggle("active", structure);
+  $("diffTab").classList.toggle("active", !board && !structure);
 }
+
+const mapRows = data.structure || [];
+const mapPaths = new Map(mapRows.map((r) => [r.path, r]));
+const changedPaths = new Map(files.map((f, i) => [f.path, i]));
+const associations = new Map();
+data.criteria.forEach((r, i) => {
+  for (const path of r.links || []) {
+    if (!associations.has(path)) associations.set(path, []);
+    associations.get(path).push(i);
+  }
+});
+const folders = new Map();
+for (const r of mapRows) {
+  const name = r.path.includes("/") ? r.path.split("/")[0] + "/" : "根目录";
+  if (!folders.has(name)) folders.set(name, []);
+  folders.get(name).push(r);
+}
+const changedCode = mapRows.filter((r) => r.role === "实现" && changedPaths.has(r.path));
+const unlinked = changedCode.filter((r) => !associations.has(r.path));
+const sections = [
+  { title: "全部文件", rows: mapRows },
+  { title: "未关联需求的实现变更", rows: unlinked },
+  ...data.criteria.map((r, i) => ({
+    title: r.id + "  " + r.title, criterion: i,
+    rows: (r.links || []).map((path) => mapPaths.get(path) || { path, missing: true }),
+  })),
+  ...Array.from(folders, ([title, rows]) => ({ title, rows })),
+];
+let mapIndex = 0, mapLimit = 60;
+
+function openStructure(group = mapIndex) {
+  if (custom || fileBusy) return;
+  changeTab(false, true);
+  mapIndex = group;
+  mapLimit = 60;
+  $("mapQuery").value = "";
+  const removed = mapRows.filter((r) => r.deleted).length;
+  text("mapCounts", (mapRows.length - removed) + " 个当前文件" +
+    (removed ? " · " + removed + " 个已删除" : "") + " · " +
+    changedCode.length + " 个实现文件有变更 · " + unlinked.length + " 个变更未关联需求");
+  $("mapNav").innerHTML = sections.map((s, i) => {
+    const heading = i === 0 ? "审查范围" : i === 2 && data.criteria.length ? "按验收项" :
+      i === 2 + data.criteria.length ? "按目录" : "";
+    return (heading ? "<h3>" + heading + "</h3>" : "") +
+      '<button data-group="' + i + '" aria-pressed="' + (group === i) + '"><span>' +
+      esc(s.title) + "</span><b>" + s.rows.length + "</b></button>";
+  }).join("");
+  const active = $("mapNav").querySelector('[aria-pressed="true"]');
+  const nav = $("mapNav");
+  const delta = active.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+  if (delta < 0 || delta + active.offsetHeight > nav.clientHeight) nav.scrollTop += delta - 12;
+  const section = sections[group], r = data.criteria[section.criterion];
+  $("mapIntro").innerHTML = r
+    ? '<button class="basic" data-criterion="' + section.criterion + '">回到验收项 →</button>' +
+      "<small>" + esc(r.id) + " · " + esc(statuses[r.status]) + "</small><h2>" + esc(r.title) +
+      "</h2><p>" + esc(r.how || "清单尚未填写实现说明。") + "</p><p>" + esc(detailText(r)) + "</p>"
+    : "<h2>" + esc(section.title) + "</h2><p>" +
+      (group === 1 ? "先核对改动是否超出需求范围。可在清单中补充关联路径。" :
+        !data.criteria.length ? "当前还没有验收清单。可按目录检查入口和测试，再在工作台添加验收项与关联文件。" :
+        "选择验收项查看实现说明，或从文件进入代码差异。删除的文件也会列出。") + "</p>";
+  drawStructure();
+}
+
+function drawStructure() {
+  const query = $("mapQuery").value.trim().toLowerCase();
+  const rows = sections[mapIndex].rows.filter((r) => !query ||
+    r.path.toLowerCase().includes(query) ||
+    r.symbols?.some(([, name]) => name.toLowerCase().includes(query)));
+  $("mapFiles").innerHTML = rows.slice(0, mapLimit).map((r) => {
+    const ix = changedPaths.get(r.path), f = files[ix];
+    const state = r.missing ? "未找到或已过滤" : !f ? "未改动" :
+      ({ A: "新增", D: "删除", M: "修改" })[f.status] + "  +" + f.plus + "  −" + f.minus;
+    return '<article><div><small>' + esc(r.role || "待核实") + "</small><strong>" +
+      esc(r.path) + "</strong>" + (f && !r.missing
+        ? '<button class="linkBtn" data-diff="' + ix + '">' + esc(state) + " →</button>"
+        : "<span>" + esc(state) + "</span>") + "</div>" +
+      (r.symbols || []).map(([n, name]) => "<code>" + esc(name) + " · L" + n + "</code>").join("") +
+      (associations.get(r.path) || []).map((i) => '<button class="mapTag" data-group="' +
+        (2 + i) + '">' + esc(data.criteria[i].id) + "</button>").join("") + "</article>";
+  }).join("") || '<p class="mapHint">' + (query ? "此范围没有匹配项。" :
+    mapIndex === 1 ? "没有未关联的实现变更。" : "暂无文件。可在验收清单中添加关联路径。") + "</p>";
+  $("mapMore").hidden = rows.length <= mapLimit;
+}
+
+$("mapQuery").oninput = () => { mapLimit = 60; drawStructure(); };
+$("mapMore").onclick = () => { mapLimit += 60; drawStructure(); };
+$("structureTab").onclick = () => openStructure();
+$("projectMap").onclick = (event) => {
+  const b = event.target.closest("button");
+  if (!b) return;
+  if (b.dataset.group !== undefined) openStructure(Number(b.dataset.group));
+  if (b.dataset.diff !== undefined) {
+    $("find").value = "";
+    $("filter").value = "all";
+    selected = Number(b.dataset.diff);
+    changeTab(false);
+    refresh(true, true);
+  }
+  if (b.dataset.criterion !== undefined) {
+    index = Number(b.dataset.criterion);
+    view = "all";
+    changeTab(true);
+    renderBoard();
+  }
+};
 function renderBoard() {
   const all = items(),
     n = all.length;
@@ -165,7 +272,7 @@ function renderBoard() {
   text("nChanges", files.length);
   text("nLogs", data.checks.length);
   $("demo").hidden = !data.demo || !!custom;
-  for (const id of ["diffTab", "logTab", "compare", "generated"])
+  for (const id of ["diffTab", "structureTab", "logTab", "compare", "generated"])
     $(id).hidden = !!custom;
   document.querySelector(".project").hidden = !!custom;
   text(
@@ -316,6 +423,7 @@ function inspect(r) {
     "</div><h2>" +
     esc(r.title) +
     "</h2>" +
+    (!custom ? '<button id="inspectLinks" class="linkBtn">查看实现与关联文件 →</button>' : "") +
     (a.previous
       ? '<div class="proof danger"><b>上轮退回 · 仅内部可见</b><p class="observedText">' +
         esc(a.previous) + "</p></div>"
@@ -356,6 +464,7 @@ function inspect(r) {
     ">" +
     icon("check") +
     "接受此项</button></div>";
+  if (!custom) $("inspectLinks").onclick = () => openStructure(index + 2);
   if (a.photo) {
     const img = document.createElement("img");
     img.src = a.photo;
@@ -542,11 +651,13 @@ function operations() {
             JSON.stringify(
               {
                 title: plan().title,
-                criteria: items().map(({ id, title, kind, watch }) => ({
+                criteria: items().map(({ id, title, kind, watch, links, how }) => ({
                   id,
                   title,
                   kind,
                   watch,
+                  links,
+                  how,
                 })),
               },
               null,
@@ -1078,3 +1189,4 @@ changeTab(items().length > 0);
 renderBoard();
 if (data.demo && location.hash === "#new") newBoard();
 if (location.hash === "#logs") $("evidence").click();
+if (location.hash === "#structure") openStructure();

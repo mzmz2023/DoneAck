@@ -131,6 +131,8 @@ def ref_id(root, ref="HEAD"):
 
 
 def secret(path):
+    if path.lower() in (".codex/config.toml", ".mcp.json"):
+        return True
     name = path.split("/")[-1].lower()
     return (
         name.startswith((".env", "id_rsa", "id_dsa", "id_ed25519", "id_ecdsa"))
@@ -252,7 +254,38 @@ def load_blobs(root, base, names):
             pos += int(head[2]) + 1
 
 
-def worktree(root, *, keep=True, baseline=None):
+SOURCE = set("py pyw js jsx ts tsx vue svelte mjs cjs go rs java kt swift c cpp h hpp cs php rb html css scss sql sh ps1 dart".split())
+DECLARATION = re.compile(
+    r"^\s*(?:(?:export|default|async|pub|public|private|static|abstract)\s+)*"
+    r"(?:(?:def|class|function|interface|enum|fn|func|struct)\s+([^\W\d]\w{0,79})\b"
+    r"|(?:const|let|var)\s+([^\W\d]\w{0,79})\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>))"
+)
+
+
+def outline(path, data=None, deleted=False):
+    ext = Path(path).suffix.lower()[1:]
+    if test_file(path):
+        role = "测试"
+    elif ext in SOURCE:
+        role = "实现"
+    elif ext in ("md", "rst", "txt", "adoc"):
+        role = "文档"
+    elif ext in ("toml", "json", "ini", "yaml", "yml", "xml", "cfg"):
+        role = "配置与数据"
+    else:
+        role = "其他"
+    symbols = []
+    if ext in SOURCE and data and not text_reason(path, data):
+        for line, content in enumerate(data.decode("utf8").splitlines(), 1):
+            match = DECLARATION.match(content)
+            if match:
+                symbols.append([line, match[1] or match[2]])
+                if len(symbols) >= 12:
+                    break
+    return dict(path=path, role=role, symbols=symbols, deleted=deleted)
+
+
+def worktree(root, *, keep=True, baseline=None, structure=None):
     tracked = git(root, "ls-files", "--cached", "--stage", "-t", "-z").split(b"\0")
     modes = {}
     for item in tracked:
@@ -333,6 +366,8 @@ def worktree(root, *, keep=True, baseline=None):
         else:
             h.update(data)
         entry = dict(oid=h.hexdigest(), mode=mode, size=size)
+        if structure is not None and mode != "120000" and not secret(name):
+            structure.append(outline(name, data))
         if reason:
             entry["reason"] = reason
         elif keep and (baseline is None or not same(baseline.get(name), entry)):
@@ -621,7 +656,8 @@ def review(root, base="HEAD"):
         before = read_tree(root, commit)
         label = (base + " · " + commit[:8]) if commit else "空仓库"
         detail = commit or "项目暂无提交"
-    after = worktree(root, baseline=before)
+    structure = []
+    after = worktree(root, baseline=before, structure=structure)
     candidates = sorted(
         p
         for p in before.keys() | after.keys()
@@ -641,6 +677,8 @@ def review(root, base="HEAD"):
                 path, before.get(path), after.get(path), min(rows, 2500), budget
             )
             if item:
+                if item["status"] == "D" and not secret(path) and before[path]["mode"] != "120000":
+                    structure.append(outline(path, deleted=True))
                 rows -= len(item["rows"])
                 budget -= sum(len(row[-1]) for row in item["rows"])
                 files.append(item)
@@ -674,6 +712,7 @@ def review(root, base="HEAD"):
         head=head[:8],
         time=now(),
         files=files,
+        structure=structure,
         checks=checks,
         id=identity,
         demo=False,

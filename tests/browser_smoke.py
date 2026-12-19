@@ -38,6 +38,15 @@ def check(browser, folder):
     page.goto(Path("examples/DoneAck-Demo.html").resolve().as_uri())
     expect(page.locator(".criterion")).to_have_count(4)
     page.locator('[data-item="2"]').click()
+    page.click("#inspectLinks")
+    expect(page.locator("#mapIntro")).to_contain_text("检查负折扣率路径")
+    expect(page.locator("#mapFiles article")).to_have_count(2)
+    page.fill("#mapQuery", "test_negative_rate")
+    expect(page.locator("#mapFiles article")).to_have_count(1)
+    page.locator("#mapFiles [data-diff]").first.click()
+    expect(page.locator("#filepath")).to_contain_text("test_coupons.py")
+    page.click("#structureTab")
+    page.click("#mapIntro [data-criterion]")
     expect(page.locator("#accept")).to_be_disabled()
     page.locator('[data-item="0"]').click()
     page.locator("#accept").click()
@@ -67,6 +76,8 @@ def check(browser, folder):
         "coupon_discount",
         "PRIVATE-CODE",
         "PRIVATE-NOTE",
+        "检查负折扣率路径",
+        "test_negative_rate",
         "负折扣率保护",
         "cedar-shop",
         "feat/coupon-limit",
@@ -106,6 +117,9 @@ def check(browser, folder):
     expect(page.locator("#importStatus")).to_contain_text("已经更新")
     page.click("#close")
     page.set_viewport_size({"width": 375, "height": 812})
+    page.click("#structureTab")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.click("#boardTab")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.click("#startNew")
     page.fill("#job", "自己的清单")

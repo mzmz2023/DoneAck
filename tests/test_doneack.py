@@ -58,6 +58,39 @@ class Repository(unittest.TestCase):
         self.commit()
         self.assertEqual(self.files(), {})
 
+    def test_structure_includes_clean_code_without_embedding_source(self):
+        self.put("src/pay.py", "def charge():\n    return 'HIDDEN-BODY'\n")
+        self.put("screen.ts", "export const total = (n: number) => n")
+        self.put("tests/test_pay.py", "def test_total(): pass")
+        self.put("src/secret.py", "def secret_name(): pass")
+        self.put(".codex/config.toml", "token = 'PRIVATE-MCP-CONFIG'")
+        self.assertNotIn("PRIVATE-MCP-CONFIG", json.dumps(core.review(self.root)))
+        self.commit()
+        report = core.review(self.root)
+        self.assertFalse(report["files"])
+        by_path = {item["path"]: item for item in report["structure"]}
+        self.assertEqual(by_path["src/pay.py"]["symbols"], [[1, "charge"]])
+        self.assertEqual(by_path["screen.ts"]["symbols"], [[1, "total"]])
+        self.assertEqual(by_path["tests/test_pay.py"]["role"], "测试")
+        self.assertNotIn("src/secret.py", by_path)
+        self.assertNotIn(".codex/config.toml", by_path)
+        self.assertNotIn("HIDDEN-BODY", json.dumps(report))
+        (self.root / "screen.ts").unlink()
+        self.assertTrue(any(r["path"] == "screen.ts" and r["deleted"]
+                            for r in core.review(self.root)["structure"]))
+
+    def test_implementation_links_do_not_narrow_scope(self):
+        from doneack import acceptance as ac
+        row = {"id": "PAY", "title": "显示金额", "links": ["src/pay.py"], "how": "按分取整"}
+        ac.init_plan(self.root, {"title": "订单", "criteria": [row]})
+        self.assertEqual(core.review(self.root)["criteria"][0]["links"], ["src/pay.py"])
+        tree = {"other": {"oid": "a", "mode": "100644"}, "src/pay.py": {"oid": "b", "mode": "100644"}}
+        self.assertEqual(ac.scope(tree, row), core.fingerprint(tree))
+        self.assertEqual(ac.scope(tree, dict(row, watch=["other"])), core.fingerprint(tree))
+        for links in (["../a"], ["C:/src/pay.py"], ["a/*"], ["a\\b"], "a", ["a", "a"]):
+            with self.assertRaises(core.LensError):
+                ac.validate_plan({"title": "订单", "criteria": [dict(row, links=links)]})
+
     def test_no_git_mutations_in_combined_report(self):
         self.put("old.txt", "hello\n")
         self.put("a.txt", "zero\n")

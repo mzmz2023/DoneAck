@@ -26,12 +26,28 @@
   </div>
   <nav id="nav" aria-label="报告视图">
     <button id="boardTab" class="active"><span data-i="checkCircle"></span>验收清单 <span id="nCriteria"></span></button>
+    <button id="structureTab"><span data-i="folder"></span>项目拆解</button>
     <button id="diffTab"><span data-i="code"></span>代码变更 <span id="nChanges"></span></button>
     <button id="logTab"><span data-i="flask"></span>执行记录 <span id="nLogs"></span></button>
     <span class="push"></span>
     <button id="startNew">＋ 新建验收</button>
   </nav>
   <section id="board"></section>
+  <section id="projectMap" hidden>
+    <div class="mapTop">
+      <div><h2>项目结构与实现</h2><p id="mapCounts"></p></div>
+      <input id="mapQuery" type="search" placeholder="查找文件、函数或类" aria-label="查找文件、函数或类">
+    </div>
+    <div class="mapGrid">
+      <div id="mapNav"></div>
+      <div class="mapDetail">
+        <div id="mapIntro"></div>
+        <div id="mapFiles"></div>
+        <button class="basic" id="mapMore" hidden>显示更多</button>
+      </div>
+    </div>
+    <p class="mapHint">按目录和命名规则整理。函数与类名为静态定位线索，每个文件最多 12 个。清单中的实现说明需对照代码核实，关联文件不代表测试覆盖。</p>
+  </section>
   <div id="developer" hidden>
   <section class="summary" aria-label="工作区概要">
     <div class="metric"><div class="label"><span data-i="files"></span>变更文件</div><div class="stat"><strong id="count"></strong><span class="hint" id="breakdown"></span></div></div>

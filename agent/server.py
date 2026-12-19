@@ -24,6 +24,12 @@ def tool(name, description, properties=None):
 
 TOOLS = [
     tool("doneack_status", "查看已绑定项目的变更文件数量、验收编号及证据状态。证据就绪仍需人工签收。"),
+    {
+        "name": "doneack_structure",
+        "description": "分页查看已绑定仓库的相对路径、角色、声明行号和关联验收编号。仅作导航，不含源码。默认从第 0 项开始。",
+        "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}},
+                        "additionalProperties": False},
+    },
     tool("doneack_report", "生成 HEAD 与工作区的离线 HTML 开发报告。文件含代码，仅返回本机路径。"),
     tool("doneack_gate", "核对用户提供的人工回执与当前证据。不要生成或修改决定。回执无法证明身份。",
          {"receipt": {"type": "object", "description": "完整的 doneack-review/1 JSON 对象"}}),
@@ -31,6 +37,23 @@ TOOLS = [
 
 
 def call(root, name, args):
+    if name == "doneack_structure":
+        offset = args.get("offset", 0)
+        if set(args) - {"offset"} or type(offset) is not int or offset < 0:
+            raise ValueError("offset 必须为非负整数。")
+        report = core.review(root)
+        index = report["structure"]
+        changes = {f["path"]: f["status"] for f in report["files"]}
+        links = {}
+        for row in report["criteria"]:
+            for path in row.get("links", []):
+                links.setdefault(path, []).append(row["id"])
+        entries = [
+            dict(f, change=changes.get(f["path"]), criteria=links.get(f["path"], []))
+            for f in index[offset:offset + 50]
+        ]
+        end = offset + len(entries)
+        return {"total": len(index), "next_offset": end if end < len(index) else None, "files": entries}
     if name == "doneack_gate":
         if set(args) != {"receipt"} or not isinstance(args["receipt"], dict):
             raise ValueError("请提供 receipt 回执对象。")

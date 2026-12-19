@@ -62,12 +62,18 @@ def check(root, folder):
         click("＋ 添加验收项")
         pop = next(x for x in children(root) if isinstance(x, tk.Toplevel))
         entries = [x for x in children(pop) if type(x) is ttk.Entry]
-        entries[-1].insert(0, name)
+        entries[1].insert(0, name)
+        entries[2].insert(0, "核对边界值")
+        next(x for x in children(pop) if isinstance(x, tk.Text)).insert("1.0", "tests/test_amount.py")
         next(x for x in children(pop) if isinstance(x, ttk.Combobox)).current(kind)
         click("确定")
     with patch.object(gui.messagebox, "askyesno", return_value=True):
         click("创建清单")
     assert [x["kind"] for x in app.report["criteria"]] == ["unittest", "command", "manual"]
+    assert app.report["criteria"][0]["links"] == ["tests/test_amount.py"]
+    with patch.object(gui, "open_page") as opened:
+        click("项目拆解")
+        assert opened.call_args.args[1] == "#structure"
     app.show(2)
     wait()
     click("保存快照")

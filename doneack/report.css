@@ -1244,6 +1244,84 @@ dialog::backdrop {
 #nav #startNew {
   color: #08765d;
 }
+.mapTop, #mapFiles article div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mapTop, #mapNav, .mapDetail {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+.mapTop { justify-content: space-between; }
+.mapTop h2, #mapIntro h2 { font-size: 18px; }
+#mapQuery {
+  padding: 10px 14px;
+  border: 1px solid #cbd8dd;
+  border-radius: 8px;
+  width: min(100%, 290px);
+}
+.mapGrid {
+  display: grid;
+  grid-template-columns: minmax(240px, 27%) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+#mapNav {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px 12px 14px;
+}
+#mapNav h3 {
+  margin: 14px 10px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#mapNav button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  justify-content: space-between;
+  padding: 10px;
+  border-radius: 8px;
+}
+#mapNav button:hover { background: #f3f7f8; }
+#mapNav button[aria-pressed=true], .mapTag {
+  color: var(--teal);
+  background: var(--pale);
+  font-weight: 600;
+}
+#mapIntro { padding-bottom: 16px; }
+#mapIntro button { float: right; margin: 0 0 10px 10px; }
+#mapIntro small { color: var(--teal); font-weight: 650; }
+#mapIntro p, #mapCounts, .mapHint, #mapFiles span {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#mapFiles article { display: block; padding: 17px 0; border-top: 1px solid var(--line); }
+#mapFiles strong { flex: 1; min-width: 90px; font: 600 14px var(--mono); }
+#mapFiles small { color: var(--muted); }
+#mapFiles code, .mapTag {
+  display: inline-block;
+  margin: 9px 7px 0 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font: 12px var(--mono);
+}
+#mapFiles code { background: #f1f5fa; color: #355573; }
+#mapFiles .mapTag:hover { background: #cbeee1; }
+#inspectLinks { margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .mapGrid { grid-template-columns: minmax(0, 1fr); }
+  #mapNav { max-height: 180px; }
+  .mapTop, .mapDetail { padding: 14px; }
+}
 .score,
 .cases,
 #inspector,
