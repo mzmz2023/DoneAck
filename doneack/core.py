@@ -204,10 +204,12 @@ def safe_path(root, name):
     current = root
     for part in parts[:-1]:
         current /= part
-        if current.is_symlink() or (
-            os.name == "nt"
-            and current.exists()
-            and current.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        try:
+            info = current.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        if stat.S_ISLNK(info.st_mode) or (
+            os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
         ):
             return None
     return root / name
@@ -295,10 +297,16 @@ def outline(path, data=None, deleted=False):
 
 
 def worktree(root, *, keep=True, baseline=None, structure=None):
-    tracked = git(root, "ls-files", "--cached", "--stage", "-t", "-z").split(b"\0")
+    tracked = git(root, "ls-files", "--cached", "--stage", "--others",
+                  "--exclude-standard", "-t", "-z").split(b"\0")
     modes = {}
+    other_names = set()
     for item in tracked:
         if not item:
+            continue
+        if item.startswith(b"? "):
+            if b"__pycache__" not in item[2:].split(b"/"):
+                other_names.add(item[2:].decode())
             continue
         info, filename = item.split(b"\t", 1)
         flag, mode, _, stage = info.split()
@@ -309,18 +317,14 @@ def worktree(root, *, keep=True, baseline=None, structure=None):
         if stage != b"0":
             raise LensError("检测到未解决的 Git 冲突，请先处理冲突。")
         modes[filename.decode()] = mode.decode()
-    others = git(root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
-    other_names = {
-        p.decode() for p in others if p and b"__pycache__" not in p.split(b"/")
-    }
     names = sorted(set(modes) | other_names)
     if len(names) > MAX_PATHS:
         raise LensError("项目文件超过 5 万，请先忽略依赖和构建产物。")
     alg = git(root, "rev-parse", "--show-object-format").decode().strip()
     use_exec = (
-        git(root, "config", "--bool", "core.filemode", optional=True).strip()
+        os.name != "nt"
+        and git(root, "config", "--bool", "core.filemode", optional=True).strip()
         != b"false"
-        and os.name != "nt"
     )
     tree, total, kept = {}, 0, 0
     for name in names:
@@ -650,7 +654,32 @@ def normalized(s):
     return s.decode("utf-8").replace("\r\n", "\n")
 
 
-def changes(name, old, new, limit, budget):
+class LineMatcher(difflib.SequenceMatcher):
+    """When all common lines are unique and ordered, every match is forced."""
+
+    def get_matching_blocks(self):
+        if self.bpopular or self.bjunk or len(self.a) < 100:
+            return super().get_matching_blocks()
+        blocks = []
+        last_i = last_j = -2
+        for i, line in enumerate(self.a):
+            hits = self.b2j.get(line)
+            if not hits:
+                continue
+            if len(hits) != 1 or hits[0] <= last_j:
+                return super().get_matching_blocks()
+            j = hits[0]
+            if i == last_i + 1 and j == last_j + 1:
+                x, y, length = blocks[-1]
+                blocks[-1] = difflib.Match(x, y, length + 1)
+            else:
+                blocks.append(difflib.Match(i, j, 1))
+            last_i, last_j = i, j
+        blocks.append(difflib.Match(len(self.a), len(self.b), 0))
+        return blocks
+
+
+def changes(name, old, new, limit, budget, *, summary=False):
     flag = "A" if not old else "D" if not new else "M"
     out = dict(
         path=name,
@@ -675,8 +704,10 @@ def changes(name, old, new, limit, budget):
             return None
         out["reason"] = "仅文件模式发生变化" if out["mode"] else "空文件"
         return out
+    if summary and not out["test"]:
+        return out
     left, right = a.splitlines(True), b.splitlines(True)
-    seq = difflib.SequenceMatcher(None, left, right)
+    seq = LineMatcher(None, left, right)
     rows = out["rows"]
 
     def add(row):
@@ -722,7 +753,7 @@ def changes(name, old, new, limit, budget):
     return out
 
 
-def review(root, base="HEAD"):
+def review(root, base="HEAD", *, summary=False):
     from . import acceptance as ac
 
     plan = ac.read_plan(root)
@@ -733,7 +764,7 @@ def review(root, base="HEAD"):
         label = meta["name"]
         detail = meta["time"] + " · " + base
     else:
-        commit = ref_id(root, base)
+        commit = head if base == "HEAD" else ref_id(root, base)
         before = read_tree(root, commit)
         label = (base + " · " + commit[:8]) if commit else "空仓库"
         detail = commit or "项目暂无提交"
@@ -756,9 +787,8 @@ def review(root, base="HEAD"):
         subset = candidates[i : i + 40]
         load_blobs(root, before, subset)
         for path in subset:
-            item = changes(
-                path, before.get(path), after.get(path), min(rows, 2500), budget
-            )
+            item = changes(path, before.get(path), after.get(path), min(rows, 2500),
+                           budget, summary=summary)
             if item:
                 if item["status"] == "D" and not secret(path) and before[path]["mode"] != "120000":
                     structure.append(outline(path, deleted=True))
@@ -776,6 +806,22 @@ def review(root, base="HEAD"):
     for entry in structure:
         if entry["path"] in test_changes:
             entry.setdefault("findings", []).append(test_changes[entry["path"]])
+    result = _evidence(root, plan, head, after)
+    identity = hashlib.sha256((str(root) + detail + result.pop("fingerprint")).encode()).hexdigest()
+    result.update(base=label, detail=detail, files=files, structure=structure, id=identity)
+    return result
+
+
+def evidence(root):
+    """Rehash the current worktree without loading the baseline or producing a diff."""
+    from . import acceptance as ac
+
+    return _evidence(root, ac.read_plan(root), ref_id(root), worktree(root, keep=False))
+
+
+def _evidence(root, plan, head, after):
+    from . import acceptance as ac
+
     fp = fingerprint(after)
     branch = (
         git(root, "symbolic-ref", "--short", "-q", "HEAD", optional=True)
@@ -783,7 +829,6 @@ def review(root, base="HEAD"):
         .strip()
         or head[:8]
     )
-    identity = hashlib.sha256((str(root) + detail + fp).encode()).hexdigest()
     checks = records(root, fp, plan, after)
     criteria = ac.summarize(plan, checks)
     # Detailed case lists are already included in the matching criterion.
@@ -801,15 +846,11 @@ def review(root, base="HEAD"):
         workspace=workspace,
         project=root.name,
         branch=branch,
-        base=label,
-        detail=detail,
+        fingerprint=fp,
         head=head[:8],
         time=now(),
-        files=files,
-        structure=structure,
         features=features.group(criteria),
         checks=checks,
-        id=identity,
         demo=False,
         title=plan["title"],
         criteria=criteria,

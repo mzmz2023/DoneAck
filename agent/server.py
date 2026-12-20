@@ -26,7 +26,7 @@ TOOLS = [
     tool("doneack_status", "查看变更数、验收编号、证据状态、未通过的必需用例和断言减少提示。证据就绪仍需人工签收。"),
     {
         "name": "doneack_structure",
-        "description": "分页查看已绑定仓库的相对路径、角色、声明行号、本地导入线索、关联验收编号和疑似未完成实现。提示需复查，不含源码。默认从第 0 项开始。",
+        "description": "分页查看相对路径、角色、声明行号、本地导入线索、关联验收编号和疑似未完成实现。连续使用 next_offset 读取同一次扫描，省略 offset 或传 0 重新扫描。提示需复查，不含源码。",
         "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}},
                         "additionalProperties": False},
     },
@@ -37,32 +37,41 @@ TOOLS = [
 ]
 
 
-def call(root, name, args):
+def call(root, name, args, cache=None):
     if name == "doneack_structure":
         offset = args.get("offset", 0)
         if set(args) - {"offset"} or type(offset) is not int or offset < 0:
             raise ValueError("offset 必须为非负整数。")
-        report = core.review(root)
-        index = report["structure"]
-        changes = {f["path"]: f["status"] for f in report["files"]}
-        links = {}
-        for row in report["criteria"]:
-            for path in row.get("links", []):
-                links.setdefault(path, []).append(row["id"])
+        if cache is None:
+            cache = {}
+        if not offset or cache.get("cursor") != (root, offset):
+            cache.clear()
+            report = core.review(root, summary=True)
+            links = {}
+            for row in report["criteria"]:
+                for path in row.get("links", []):
+                    links.setdefault(path, []).append(row["id"])
+            cache.update(index=report["structure"], links=links,
+                         changes={f["path"]: f["status"] for f in report["files"]})
+        index, links, changes = cache["index"], cache["links"], cache["changes"]
         entries = [
             dict(f, change=changes.get(f["path"]), criteria=links.get(f["path"], []))
             for f in index[offset:offset + 50]
         ]
         end = offset + len(entries)
+        if end < len(index):
+            cache["cursor"] = (root, end)
+        else:
+            cache.clear()
         return {"total": len(index), "next_offset": end if end < len(index) else None, "files": entries}
     if name == "doneack_gate":
         if set(args) != {"receipt"} or not isinstance(args["receipt"], dict):
             raise ValueError("请提供 receipt 回执对象。")
-        return acceptance.evaluate(core.review(root), args["receipt"])
+        return acceptance.evaluate(core.evidence(root), args["receipt"])
     if args:
         raise ValueError("该工具不接受参数。")
     if name == "doneack_features":
-        report = core.review(root)
+        report = core.evidence(root)
         fields = ("id", "title", "kind", "how", "steps", "source", "links", "tests", "status")
         return {"features": report["features"],
                 "criteria": [{k: row[k] for k in fields if k in row} for row in report["criteria"]]}
@@ -72,13 +81,13 @@ def call(root, name, args):
             path = cli.generate(root, "HEAD", launch=False)
         return {"report": str(path)}
     if name == "doneack_status":
-        review = core.review(root)
+        review = core.review(root, summary=True)
         return {"changed_files": len(review["files"]),
                 "criteria": acceptance.evaluate(review)["criteria"]}
     raise ValueError("未知工具。")
 
 
-def handle(root, request):
+def handle(root, request, cache=None):
     if not isinstance(request, dict) or request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
         return error(None, -32600, "Invalid Request")
     if "id" not in request:
@@ -103,7 +112,7 @@ def handle(root, request):
         if name not in [t["name"] for t in TOOLS] or not isinstance(args, dict):
             return error(rid, -32602, "Invalid tool or arguments")
         try:
-            data = call(root, name, args)
+            data = call(root, name, args, cache)
             result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
                       "structuredContent": data, "isError": False}
         except (OSError, ValueError, core.LensError) as exc:
@@ -126,13 +135,14 @@ def main():
             parser.error("请指定 Git 工作区根目录。")
     except (OSError, core.LensError) as exc:
         parser.error(str(exc))
+    cache = {}
     for line in sys.stdin.buffer:
         try:
             request = json.loads(line)
         except (ValueError, RecursionError):
             response = error(None, -32700, "Parse error")
         else:
-            response = handle(root, request)
+            response = handle(root, request, cache)
         if response is not None:
             print(json.dumps(response), flush=True)
 

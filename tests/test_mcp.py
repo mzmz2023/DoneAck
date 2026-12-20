@@ -12,6 +12,23 @@ from doneack import core
 
 
 class AgentTests(unittest.TestCase):
+    def test_structure_paging_refresh(self):
+        from agent import server
+        from unittest.mock import patch
+        cache = {}
+        root = Path("fixture")
+        rows = [dict(path=str(i)) for i in range(51)]
+        report = dict(structure=rows, criteria=[], files=[])
+        with patch.object(core, "review", return_value=report) as review:
+            first = server.call(root, "doneack_structure", {}, cache)
+            self.assertEqual(first["next_offset"], 50)
+            second = server.call(root, "doneack_structure", {"offset": 50}, cache)
+            self.assertEqual(second["files"][0]["path"], "50")
+            self.assertEqual(review.call_count, 1)
+            server.call(root, "doneack_structure", {}, cache)
+            server.call(Path("other"), "doneack_structure", {"offset": 50}, cache)
+            self.assertEqual(review.call_count, 3)
+
     def test_stdio_and_receipt(self):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder).resolve() / "验收 target"

@@ -58,6 +58,43 @@ class Repository(unittest.TestCase):
         self.commit()
         self.assertEqual(self.files(), {})
 
+    def test_fast_evidence_tracks_changes_without_diff(self):
+        from unittest.mock import patch
+        self.plan()
+        self.unit()
+        r = core.review(self.root)
+        with patch.object(core, "changes", side_effect=AssertionError), \
+                patch.object(core, "outline", side_effect=AssertionError):
+            current = core.evidence(self.root)
+            self.assertEqual(current["revision"], r["revision"])
+            self.assertEqual(current["criteria"], r["criteria"])
+            self.put("tests/test_work.py", "")
+            self.assertEqual(core.evidence(self.root)["criteria"][0]["status"], "stale")
+
+    def test_summary_preserves_changes_and_findings(self):
+        self.put("a.py", "x = 1\n")
+        self.put("b.py", "y = 1\n")
+        self.put("test_a.py", "def test_a():\n    assert x\n")
+        self.commit()
+        self.put("a.py", "x = 1\r\n")
+        self.put("b.py", "y = 2\n")
+        self.put("test_a.py", "def test_a():\n    pass\n")
+        full = core.review(self.root)
+        brief = core.review(self.root, summary=True)
+        self.assertEqual(brief["structure"], full["structure"])
+        self.assertEqual([f["path"] for f in brief["files"]], ["b.py", "test_a.py"])
+        self.assertEqual(brief["files"][0]["rows"], [])
+        self.assertEqual(brief["files"][1], full["files"][1])
+
+    def test_fast_diff_matches_standard_library(self):
+        import difflib
+        left = [str(i) for i in range(500)]
+        for right in (left, left[::-1], left[::2], left + left, ["x"] * 500,
+                      [v if i % 2 else "-" + v for i, v in enumerate(left)]):
+            for a, b in [(left, right), (right, left)]:
+                self.assertEqual(list(core.LineMatcher(None, a, b).get_grouped_opcodes()),
+                                 list(difflib.SequenceMatcher(None, a, b).get_grouped_opcodes()))
+
     def test_business_groups_and_legacy_plan(self):
         story = dict(feature="结算", source="需求第 2 节", steps=["选择商品", "检查实付"])
         items = [dict(id="A", title="金额", **story), dict(id="B", title="金额"),

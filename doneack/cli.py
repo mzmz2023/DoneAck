@@ -163,7 +163,7 @@ def interactive(root=None):
                 print(
                     json.dumps(
                         acceptance.evaluate(
-                            core.review(root), acceptance.read_receipt(path)
+                            core.evidence(root), acceptance.read_receipt(path)
                         ),
                         ensure_ascii=False,
                         indent=2,
@@ -224,7 +224,7 @@ def main(args=None):
             print(acceptance.init_plan(root))
         elif a.action == "gate":
             result = acceptance.evaluate(
-                core.review(root),
+                core.evidence(root),
                 acceptance.read_receipt(a.receipt) if a.receipt else None,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2))

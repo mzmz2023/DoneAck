@@ -230,7 +230,7 @@ class Workspace:
                 root = core.repo_root(path)
             except FileNotFoundError:
                 raise core.LensError("未找到 Git。请安装 Git 后重启，或使用独立人工验收。")
-            return root, core.review(root), core.snapshots(root)
+            return root, core.review(root, summary=True), core.snapshots(root)
 
         def loaded(result):
             root, report, snaps = result
@@ -602,7 +602,7 @@ class Workspace:
                         length = log.tell()
                         log.seek(max(0, length - 32768))
                         output = log.read().decode("utf8", errors="replace")
-                    return code, output, core.review(self.root)
+                    return code, output, core.review(self.root, summary=True)
 
                 def finished(result):
                     code, output, self.report = result
@@ -689,17 +689,17 @@ class Workspace:
 
             def check():
                 reply = acceptance.read_receipt(Path(path))
-                report = core.review(self.root)
+                report = core.evidence(self.root)
                 verdict = acceptance.evaluate(report, reply)
                 return report, verdict, reply["votes"]
 
             def display(values):
-                self.report, verdict, votes = values
+                report, verdict, votes = values
                 ok = verdict["pass"]
                 label(result, ("复核通过" if ok else "尚未通过") + "   ·   " + Path(path).name,
                       16, TEAL if ok else WARN, True)
                 rows = []
-                for row in self.report["criteria"]:
+                for row in report["criteria"]:
                     cid = row["id"]
                     vote = votes[cid] if isinstance(votes[cid], dict) else {}
                     status = "需返工" if vote.get("decision") == "rework" else "待确认"
