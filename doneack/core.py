@@ -449,6 +449,23 @@ def track_cases(folder, item, stats, stable):
             previous = record
             break
     cases = stats.get("cases", {})
+    origins = previous.get("origins", {})
+    sources = stats.get("sources", {})
+    for name, outcome in cases.items():
+        source = sources.get(name)
+        if name not in origins and outcome in ("passed", "failed", "error", "unexpected"):
+            # unittest discovery drops the start directory from the module name.
+            module = name.rsplit(".", 2)[0].replace(".", "/") + ".py"
+            linked = [p for p in item.get("links", []) if p == module or p.endswith("/" + module)]
+            if len(linked) == 1:
+                origins[name] = linked[0]
+            elif source and (not linked or source in linked):
+                origins[name] = source
+        if not source or source != origins.get(name):
+            if outcome == "passed":
+                cases[name] = "unverified"
+            stats.get("assertions", {}).pop(name, None)
+    stats["origins"] = origins
     failed = {t for t, result in cases.items() if result in ("failed", "error", "unexpected")
               and not t.startswith("unittest.loader._FailedTest.") and "(" not in t}
     passed = {t for t, result in cases.items() if result == "passed"}
@@ -526,6 +543,9 @@ def check(root, cmd, label="", *, criterion="", unit=None, log=None):
                                                             "expected", "unexpected")
                             for t, v in cases.items())):
                     stats["cases"] = cases
+                    stats["sources"] = {t: p for t, p in raw.get("sources", {}).items()
+                                        if t in cases and ac.valid_text(p, 1024)
+                                        and not Path(p).is_absolute() and ".." not in Path(p).parts}
                     stats["assertions"] = {t: n for t, n in raw.get("assertions", {}).items()
                                            if t in cases and type(n) is int and n >= 0}
             if code == 0 and stats.get("ran", 0) < 1:

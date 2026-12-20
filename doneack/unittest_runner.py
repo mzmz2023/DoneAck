@@ -28,6 +28,7 @@ class EvidenceResult(unittest.TextTestResult):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.cases = {}
+        self.sources = {}
         self.assertions = {}
         self.incomplete = False
 
@@ -36,6 +37,13 @@ class EvidenceResult(unittest.TextTestResult):
         if len(self.cases) >= 2000 or not isinstance(name, str) or not 0 < len(name) <= 300:
             self.incomplete = True
             return
+        try:
+            source = Path(inspect.getfile(type(test))).resolve().relative_to(Path.cwd().resolve()).as_posix()
+        except (OSError, TypeError, ValueError, RuntimeError):
+            source = None
+        if self.sources.setdefault(name, source) != source:
+            self.sources[name] = None
+            self.incomplete = True
         if name in self.cases and self.cases[name] != "passed":
             return
         self.cases[name] = outcome
@@ -89,6 +97,7 @@ def run():
                 "skipped": len(result.skipped),
                 "expectedFailures": len(result.expectedFailures),
                 "cases": result.cases,
+                "sources": result.sources,
                 "assertions": result.assertions,
             }
         ),

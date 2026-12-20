@@ -11,10 +11,10 @@ DoneAck 帮你审查 AI 交付的项目。先看业务功能和预期操作，�
 
 | 你想做什么 | 下载 | 解压后启动 |
 | --- | --- | --- |
-| 自己审查代码、查看截图、签收与返工 | [下载桌面版 ZIP](https://github.com/mzmz2023/DoneAck/raw/refs/heads/main/downloads/DoneAck-Desktop.zip) | 双击 `Start.cmd`，无需 Agent |
-| 在编程 Agent 内拆解项目、核对证据、生成报告 | [下载 Agent 版 ZIP](https://github.com/mzmz2023/DoneAck/raw/refs/heads/main/downloads/DoneAck-Agent.zip) | 复制下方接入 Prompt，或双击 `agent/Start-Agent.cmd` 生成配置 |
+| 自己审查代码、查看截图、签收与返工 | [下载桌面版 ZIP](./downloads/DoneAck-Desktop.zip?raw=true) | 双击 `Start.cmd`，无需 Agent |
+| 在编程 Agent 内拆解项目、核对证据、生成报告 | [下载 Agent 版 ZIP](./downloads/DoneAck-Agent.zip?raw=true) | 复制下方接入 Prompt，或双击 `agent/Start-Agent.cmd` 生成配置 |
 
-两个包可以独立使用。Git 验收需要 Python 3.10+ 和 Git 2.31+。Windows 图形入口需要 Tcl/Tk。Agent 版按需部署，不会自动安装技能或修改配置。[查看 MCP 和 Skill 接入说明](https://github.com/mzmz2023/DoneAck/blob/main/agent/README.md)
+两个包可以独立使用。Git 验收需要 Python 3.10+ 和 Git 2.31+。Windows 图形入口需要 Tcl/Tk。Agent 版按需部署，不会自动安装技能或修改配置。[查看 MCP 和 Skill 接入说明](./agent/README.md)
 
 ## 0.3 从功能地图看懂项目
 
@@ -86,7 +86,7 @@ MCP 由 Agent 客户端通过标准输入输出启动和管理，无需手动打
 
 ## 先用一分钟试试
 
-1. [下载单文件演示](https://github.com/mzmz2023/DoneAck/raw/refs/heads/main/examples/DoneAck-Demo.html)，保存为 HTML，用桌面浏览器打开。也可以下载仓库 ZIP 后打开 `examples/DoneAck-Demo.html`。
+1. [下载单文件演示](./examples/DoneAck-Demo.html?raw=true)，保存为 HTML，用桌面浏览器打开。也可以下载仓库 ZIP 后打开 `examples/DoneAck-Demo.html`。
 2. 选中第三项。示例故意保留了一项失败测试，页面会阻止接受。写下复现步骤，点「退回修改」，再打开「交接单」。
 3. 点「新建验收」，粘贴自己的需求，每行一条。添加观察记录和截图，点「导出验收页」。对方可离线填写、下载 JSON 回执并发回。你在「回执与清单」中导入即可。
 

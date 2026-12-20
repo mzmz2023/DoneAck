@@ -15,7 +15,7 @@ ID = re.compile(r"[A-Z][A-Z0-9_-]{0,31}")
 KINDS = {"manual", "command", "unittest"}
 FEATURE_FIELDS = ("feature", "steps", "source")
 PLAN_FIELDS = ("id", "title", "kind", "watch", "links", "how", "tests", *FEATURE_FIELDS)
-CASE_FIELDS = ("cases", "baseline", "pending", "assertions", "weakened")
+CASE_FIELDS = ("cases", "baseline", "pending", "assertions", "weakened", "origins", "sources")
 SAMPLE = {
     "title": "项目交付验收",
     "criteria": [
@@ -192,13 +192,15 @@ def summarize(plan, checks):
             if item["kind"] == "unittest":
                 required = set(item.get("tests", check.get("baseline", [])))
                 required.update(check.get("pending", []))
-                row["unmet"] = sorted(t for t in required if check.get("cases", {}).get(t) != "passed")
+                row["unmet"] = sorted(t for t in required if check.get("cases", {}).get(t) != "passed"
+                                      or not check.get("sources", {}).get(t)
+                                      or check["sources"][t] != check.get("origins", {}).get(t))
             if check["state"] != "current" or check.get("kind") != item["kind"]:
                 status = "stale"
             elif check["code"] != 0:
                 status = "failed"
             elif item["kind"] == "unittest" and (
-                not check.get("ran") or "passed" not in check.get("cases", {}).values() or row["unmet"]
+                not check.get("ran") or not required or row["unmet"]
             ):
                 status = "incomplete"
             else:

@@ -98,7 +98,7 @@ function caseDetails(r) {
   const result = r.result || {}, cases = result.cases || {};
   const required = r.tests || result.baseline || [];
   const labels = { passed: "通过", failed: "失败", error: "出错", skipped: "跳过",
-    expected: "预期失败", unexpected: "意外成功" };
+    expected: "预期失败", unexpected: "意外成功", unverified: "通过但来源不符或未知" };
   const names = [...new Set([...(r.unmet || []), ...required, ...Object.keys(cases)])];
   if (!names.length) return "<p>暂无可核对的用例名。执行测试后请核对清单绑定。</p>";
   return (r.unmet?.length ? "<p><b>仍需通过 " + esc(r.unmet.join("、")) + "</b></p>" : "") +
@@ -109,8 +109,11 @@ function caseDetails(r) {
     Object.keys(cases).length + " 项</summary>" +
     names.map((name) => {
       const count = result.assertions?.[name];
+      const source = result.sources?.[name], origin = result.origins?.[name];
       return "<p><code>" + esc(name) + "</code> · " +
         (labels[cases[name]] || "未运行") + (required.includes(name) ? " · 必需" : "") +
+        (source ? " · " + esc(source) : "") +
+        (origin && origin !== source ? " · 请重跑 " + esc(origin) : "") +
         (Number.isInteger(count) ? " · 静态断言 " + count : "") + "</p>";
     }).join("") + "<p>断言数按用例源码估算，辅助函数和运行分支需人工检查。</p></details>";
 }

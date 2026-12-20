@@ -473,6 +473,36 @@ class Repository(unittest.TestCase):
         self.assertEqual(run("test_rate"), 0)
         self.assertEqual(self.status(), "ready")
 
+    def test_same_case_name_in_another_directory_cannot_clear_failure(self):
+        from doneack import acceptance as ac
+        name = "test_pay.Pay.test_rate"
+        item = dict(id="AC-01", title="核对金额", kind="unittest", tests=[name])
+        ac.init_plan(self.root, dict(title="金额", criteria=[item]))
+        source = "import unittest\nclass Pay(unittest.TestCase):\n    def test_rate(self): self.assertEqual({}, 0)\n"
+        self.put("real/test_pay.py", source.format(1))
+        self.put("other/test_pay.py", source.format(0))
+
+        def run(folder, code):
+            with tempfile.TemporaryFile() as log:
+                self.assertEqual(core.check(self.root, [], criterion="AC-01",
+                                            unit=(folder, "test*.py", ""), log=log), code)
+            return core.review(self.root)
+
+        self.assertEqual(run("real", 1)["criteria"][0]["status"], "failed")
+        report = run("other", 0)
+        row = report["criteria"][0]
+        self.assertEqual(row["status"], "incomplete")
+        self.assertEqual(row["unmet"], [name])
+        self.assertEqual(row["result"]["origins"][name], "real/test_pay.py")
+        self.assertFalse(ac.evaluate(report, self.receipt())["pass"])
+        self.put("real/test_pay.py", source.format(0))
+        self.assertEqual(run("real", 0)["criteria"][0]["status"], "ready")
+        self.assertEqual(run("other", 0)["criteria"][0]["status"], "incomplete")
+        item["links"] = ["real/test_pay.py"]
+        self.put("doneack.json", json.dumps(dict(title="金额", criteria=[item])))
+        self.assertEqual(run("other", 0)["criteria"][0]["status"], "incomplete")
+        self.assertEqual(run("real", 0)["criteria"][0]["status"], "ready")
+
     def test_feature_edits_do_not_forget_failed_cases(self):
         path = self.plan()
         self.put("tests/test_work.py",

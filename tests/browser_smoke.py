@@ -46,6 +46,7 @@ def check(browser, folder):
     page.locator('[data-item="2"]').click()
     expect(page.locator("#inspector .caseProof")).to_contain_text("test_coupons.TestCoupon.test_negative_rate")
     expect(page.locator("#inspector .caseProof")).to_contain_text("静态断言 1")
+    expect(page.locator("#inspector .caseProof")).to_contain_text("tests/test_coupons.py")
     page.click("#inspectFeature")
     expect(page.locator("#featureList button")).to_have_count(2)
     expect(page.locator(".scenarios button")).to_have_count(3)
@@ -124,6 +125,7 @@ def check(browser, folder):
         "检查负折扣率路径",
         "test_negative_rate",
         "test_coupons.TestCoupon",
+        "tests/test_coupons.py",
         "待办标记",
         "静态断言",
         "负折扣率保护",
