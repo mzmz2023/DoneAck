@@ -2966,7 +2966,7 @@ refresh();
 const explanations = {
   failed: "本次检查失败。先查看失败记录，修复后用同一项重新验证。",
   missing: "还没有执行记录。请先运行这项检查，再生成报告。",
-  incomplete: "检查命令成功了，但还有必需用例没有通过。请补跑后再判断。",
+  incomplete: "本次执行成功，但证据不足。请展开检查记录核对命令或必需用例。",
   stale: "原有记录已不能证明当前版本。请重新检查。",
   ready: "本次检查通过了。请核对检查内容是否覆盖这里的预期，再决定是否接受。",
   manual: "需要你亲自操作，核对实际结果并记录所见。",
@@ -3273,7 +3273,9 @@ function detailText(r) {
       " 并重新生成报告。"
     );
   if (r.status === "stale") return "文件、清单或运行时状态有变化。请重跑检查。";
-  if (r.status === "incomplete") return "本次执行成功，但用例证据不完整。请重新验证。";
+  if (r.status === "incomplete") return r.kind === "command"
+    ? "命令与原检查不符或旧记录缺少标识。请重跑原命令，变更检查请使用新编号。"
+    : "本次执行成功，但用例证据不完整。请重新验证。";
   return (
     (r.kind === "unittest"
       ? "unittest · 有效用例 " +

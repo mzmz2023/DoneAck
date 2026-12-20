@@ -597,6 +597,65 @@ class Repository(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(report))
         self.assertEqual(report["criteria"][0]["status"], "manual")
 
+    def test_audit_custom_test_source_drift(self):
+        self.plan(watch=["src/*"])
+        self.put("src/pay.py", "amount = 1")
+        body = "import unittest\nclass Pay(unittest.TestCase):\n    def test_rate(self): self.assertEqual(1, 1)\n"
+        source = self.put("quality/suite.py", body)
+        unit = ("quality", "suite.py", "")
+        self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=unit), 0)
+        self.put("README.md", "unrelated")
+        self.assertEqual(self.status(), "ready")
+        source.write_text("", encoding="utf8")
+        self.assertEqual(self.status(), "stale")
+        self.assertFalse(acceptance.evaluate(core.review(self.root), self.receipt())["pass"])
+        source.unlink()
+        self.assertEqual(self.status(), "stale")
+        self.put("quality/suite.py", body.replace("self.assertEqual(1, 1)",
+                 "from pathlib import Path; Path(__file__).write_text('')"))
+        self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=unit), 0)
+        self.assertEqual(self.status(), "stale")
+
+    def test_audit_explanation_preserves_extra_failure(self):
+        item = dict(id="AC-01", title="金额", kind="unittest", how="旧说明", tests=["suite.Pay.test_a"])
+        plan = dict(title="订单", criteria=[item])
+        path = acceptance.init_plan(self.root, plan)
+        self.put("quality/suite.py", "import unittest\nclass Pay(unittest.TestCase):\n"
+                 "    def test_a(self): self.assertEqual(1, 1)\n    def test_b(self): self.fail()\n")
+        with tempfile.TemporaryFile() as log:
+            self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=("quality","suite.py",""), log=log), 1)
+            item.update(how="新说明", title="核对金额")
+            path.write_text(json.dumps(plan), encoding="utf8")
+            self.assertEqual(core.check(self.root, [], criterion="AC-01", unit=("quality","suite.py","test_a"), log=log), 0)
+        row = core.review(self.root)["criteria"][0]
+        self.assertEqual(row["status"], "incomplete")
+        self.assertEqual(row["unmet"], ["suite.Pay.test_b"])
+
+    def test_audit_command_identity(self):
+        self.plan("command")
+        cmd = [sys.executable, "-c", "from pathlib import Path; assert Path('ok').exists()"]
+        with tempfile.TemporaryFile() as log:
+            self.assertEqual(core.check(self.root, cmd, "build", criterion="AC-01", log=log), 1)
+        for _ in range(2):
+            self.assertEqual(core.check(self.root, [sys.executable, "-c", "pass # PRIVATE-ARG"],
+                                        "build", criterion="AC-01"), 0)
+            self.assertEqual(self.status(), "incomplete")
+        self.assertFalse(acceptance.evaluate(core.review(self.root), self.receipt())["pass"])
+        for record in (core.home_for(self.root) / "checks").glob("*.json"):
+            self.assertNotIn("PRIVATE-ARG", record.read_text("utf8"))
+        self.put("ok", "yes")
+        self.assertEqual(core.check(self.root, cmd, "retry", criterion="AC-01"), 0)
+        self.assertEqual(self.status(), "ready")
+
+    def test_audit_receipt_is_workspace_specific(self):
+        self.plan("manual")
+        other = self.dir / "copy"
+        shutil.copytree(self.root, other)
+        receipt = self.receipt()
+        self.assertTrue(acceptance.evaluate(core.review(self.root), receipt)["pass"])
+        with self.assertRaises(core.LensError):
+            acceptance.evaluate(core.review(other), receipt)
+
     def test_scope_and_test_drift(self):
         self.plan(watch=["src/*"])
         self.put("src/logic.py", "pass")

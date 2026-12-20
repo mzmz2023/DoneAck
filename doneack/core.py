@@ -436,30 +436,28 @@ def drop_snapshot(root, tag):
         (folder / (tag + ext)).unlink(missing_ok=True)
 
 
-def track_cases(folder, item, stats, stable):
-    """Carry evidence across filters and edits, independently of the 40-row history view."""
-    from . import acceptance as ac
-
-    # A revised narrative invalidates the old report, but cannot erase a failing case.
-    binding = ac.digest({k: v for k, v in item.items() if k not in ac.FEATURE_FIELDS})
-    previous = {}
+def previous_check(folder, item):
+    """Changes to the plan invalidate evidence but must not erase unresolved failures."""
     for path in sorted(folder.glob("*.json"), reverse=True):
         record = read_json(path)
-        if record.get("binding") == binding:
-            previous = record
-            break
+        if record.get("criterion") == item["id"] and record.get("kind") == item["kind"]:
+            return record
+    return {}
+
+
+def track_cases(previous, item, stats, stable):
     cases = stats.get("cases", {})
     origins = previous.get("origins", {})
     sources = stats.get("sources", {})
     for name, outcome in cases.items():
         source = sources.get(name)
-        if name not in origins and outcome in ("passed", "failed", "error", "unexpected"):
+        if outcome in ("passed", "failed", "error", "unexpected"):
             # unittest discovery drops the start directory from the module name.
             module = name.rsplit(".", 2)[0].replace(".", "/") + ".py"
             linked = [p for p in item.get("links", []) if p == module or p.endswith("/" + module)]
             if len(linked) == 1:
                 origins[name] = linked[0]
-            elif source and (not linked or source in linked):
+            elif name not in origins and source and (not linked or source in linked):
                 origins[name] = source
         if not source or source != origins.get(name):
             if outcome == "passed":
@@ -477,7 +475,7 @@ def track_cases(folder, item, stats, stable):
     peak = previous.get("peak", {})
     for name, count in stats.get("assertions", {}).items():
         peak[name] = max(peak.get(name, 0), count)
-    stats.update(binding=binding, pending=sorted(pending), peak=peak,
+    stats.update(pending=sorted(pending), peak=peak,
                  weakened=sorted(t for t, n in stats.get("assertions", {}).items() if n < peak[t]))
 
 
@@ -504,7 +502,8 @@ def check(root, cmd, label="", *, criterion="", unit=None, log=None):
     if not cmd:
         raise LensError("请在 -- 后指定要执行的命令。")
     start = now()
-    before = ac.scope(worktree(root, keep=False), item)
+    start_tree = worktree(root, keep=False)
+    before = ac.scope(start_tree, item)
     exe = Path(cmd[0]).name
     default = exe
     if (
@@ -522,6 +521,12 @@ def check(root, cmd, label="", *, criterion="", unit=None, log=None):
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     stats = {}
     if unit is None:
+        if item:
+            signature = ac.digest([os.fsdecode(arg) for arg in cmd])
+            bound = previous_check(folder, item).get("commandKey", signature)
+            stats.update(commandKey=bound, commandMatches=signature == bound)
+            if signature != bound and log is None:
+                print("命令与该编号的首次记录不符，本次成功也不能用于签收。请重跑原命令或使用新编号。", file=sys.stderr)
         code = subprocess.run(cmd, cwd=root, shell=False, **options).returncode
     else:
         default = "unittest " + (keyword or pattern)
@@ -550,12 +555,16 @@ def check(root, cmd, label="", *, criterion="", unit=None, log=None):
                                            if t in cases and type(n) is int and n >= 0}
             if code == 0 and stats.get("ran", 0) < 1:
                 code = 5
+    # Discovery reveals the actual test files only after execution.
+    sources = stats.get("sources", {}).values()
     try:
-        after = ac.scope(worktree(root, keep=False), item)
+        if sources:
+            before = ac.scope(start_tree, item, sources)
+        after = ac.scope(worktree(root, keep=False), item, sources)
     except LensError:
         after = "unknown"
     if item and unit is not None:
-        track_cases(folder, item, stats, before == after)
+        track_cases(previous_check(folder, item), item, stats, before == after)
     key = str(time.time_ns()) + "-" + os.urandom(4).hex()
     record = dict(
         time=start,
@@ -598,12 +607,14 @@ def records(root, fp, plan=None, tree=None):
             if cid not in criteria or ac.digest(plan) != item.get("spec"):
                 expected = None
             else:
-                if cid not in scopes:
+                sources = frozenset(item.get("sources", {}).values())
+                key = (cid, sources)
+                if key not in scopes:
                     try:
-                        scopes[cid] = ac.scope(tree, criteria[cid])
+                        scopes[key] = ac.scope(tree, criteria[cid], sources)
                     except LensError:
-                        scopes[cid] = None
-                expected = scopes[cid]
+                        scopes[key] = None
+                expected = scopes[key]
         item["state"] = (
             "changed"
             if item["before"] != item["after"]
@@ -626,6 +637,7 @@ def records(root, fp, plan=None, tree=None):
                     "ran",
                     "skipped",
                     "expectedFailures",
+                    "commandMatches",
                     *details,
                 )
                 if k in item
@@ -776,15 +788,17 @@ def review(root, base="HEAD"):
     criteria = ac.summarize(plan, checks)
     # Detailed case lists are already included in the matching criterion.
     checks = [{k: v for k, v in c.items() if k not in ac.CASE_FIELDS} for c in checks]
-    revision = ac.digest([fp, head, branch, plan, criteria])
+    workspace = home_for(root).name
+    revision = ac.digest([workspace, fp, head, branch, plan, criteria])
     for row in criteria:
         try:
-            tracked = ac.scope(after, row) if row.get("watch") else fp
+            sources = row.get("result", {}).get("sources", {}).values()
+            tracked = ac.scope(after, row, sources) if row.get("watch") else fp
         except LensError:
             tracked = None
         row["evidenceKey"] = ac.digest([tracked, row]) if tracked else None
     return dict(
-        workspace=home_for(root).name,
+        workspace=workspace,
         project=root.name,
         branch=branch,
         base=label,

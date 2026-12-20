@@ -157,10 +157,13 @@ def find(plan, cid, kind):
     return item
 
 
-def scope(tree, item):
+def scope(tree, item, sources=()):
     """By default track all project files. Opt-in watch patterns never exclude tests."""
     from .core import fingerprint, test_file
 
+    sources = set(sources)
+    if not sources.issubset(tree):
+        raise LensError("实际测试文件不在当前工作区索引中，请核对路径和忽略规则。")
     watch = item.get("watch") if item else None
     if not watch:
         return fingerprint(tree)
@@ -173,7 +176,7 @@ def scope(tree, item):
         raise LensError(f"{item['id']} 的 watch 没有匹配任何路径。")
     matched.update(
         {name: v for name, v in tree.items()
-         if name == PLAN_NAME or test_file(name) or name in item.get("links", [])}
+         if name == PLAN_NAME or test_file(name) or name in sources or name in item.get("links", [])}
     )
     return fingerprint(matched)
 
@@ -199,6 +202,8 @@ def summarize(plan, checks):
                 status = "stale"
             elif check["code"] != 0:
                 status = "failed"
+            elif item["kind"] == "command" and not check.get("commandMatches"):
+                status = "incomplete"
             elif item["kind"] == "unittest" and (
                 not check.get("ran") or not required or row["unmet"]
             ):

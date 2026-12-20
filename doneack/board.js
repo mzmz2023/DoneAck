@@ -81,7 +81,9 @@ function detailText(r) {
       " 并重新生成报告。"
     );
   if (r.status === "stale") return "文件、清单或运行时状态有变化。请重跑检查。";
-  if (r.status === "incomplete") return "本次执行成功，但用例证据不完整。请重新验证。";
+  if (r.status === "incomplete") return r.kind === "command"
+    ? "命令与原检查不符或旧记录缺少标识。请重跑原命令，变更检查请使用新编号。"
+    : "本次执行成功，但用例证据不完整。请重新验证。";
   return (
     (r.kind === "unittest"
       ? "unittest · 有效用例 " +

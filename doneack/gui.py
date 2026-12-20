@@ -608,6 +608,8 @@ class Workspace:
                     code, output, self.report = result
                     row = next((r for r in self.report["criteria"] if r["id"] == item["id"]), {})
                     missing = "尚未通过：" + "、".join(row["unmet"]) + "\n" if row.get("unmet") else ""
+                    if row.get("status") == "incomplete" and row["kind"] == "command":
+                        missing = "命令与首次记录不符或旧记录缺少标识。请重跑原命令，变更检查请使用新编号。\n"
                     self.output = f"{description}  ·  退出码 {code}\n{missing}{output}"
                     show_output()
                     status = row.get("status")

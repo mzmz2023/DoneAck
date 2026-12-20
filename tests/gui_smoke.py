@@ -121,13 +121,21 @@ def check(root, folder):
         box.event_generate("<<ComboboxSelected>>")
         wait()
         cmd = next(x for x in children(root) if type(x) is ttk.Entry)
-        cmd.insert(0, f'"{Path(sys.executable).as_posix()}" -c "raise SystemExit(4)"')
+        original = f'"{Path(sys.executable).as_posix()}" -c "from pathlib import Path; assert Path(\'../built\').exists()"'
+        cmd.insert(0, original)
         click("运行检查")
         see("执行失败")
         cmd.delete(0, "end")
         cmd.insert(0, f'"{Path(sys.executable).as_posix()}" -c "print(1234)"')
         click("运行检查")
         assert "1234" in app.output
+        see("证据不足")
+        assert "重跑原命令" in app.output
+        (folder / "built").touch()
+        cmd.delete(0, "end")
+        cmd.insert(0, original)
+        click("运行检查")
+        see("证据就绪")
     assert [r["status"] for r in app.report["criteria"]] == ["ready", "ready", "manual"]
     with patch.object(gui, "open_page") as opened:
         click("查看执行记录")

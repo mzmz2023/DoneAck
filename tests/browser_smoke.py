@@ -327,6 +327,16 @@ def git_rounds(browser, folder):
     run_check()
     report("再次更新.html")
     cli("gate", sign("再次确认"))
+    cli("check", "--criterion", "PAY", "--", sys.executable, "-B", "-c", "pass # PRIVATE-ARG")
+    report("换用命令.html")
+    expect(page.locator("#inspector")).to_contain_text("重跑原命令")
+    expect(page.locator("#accept")).to_be_disabled()
+    page.click("#share")
+    wrong_cmd = folder / "changed-command.html"
+    html = download(page, "#actions button:last-child", wrong_cmd)
+    assert "PRIVATE-ARG" not in html and "commandKey" not in html
+    page.goto(wrong_cmd.as_uri())
+    expect(page.locator("article .accepted").first).to_be_disabled()
     bound = "test_amount.Amount.test_negative"
     plan["criteria"] = [dict(id="PAY", title="拒绝负数", kind="unittest", tests=[bound])]
     (repo / "doneack.json").write_text(json.dumps(plan), "utf8")
