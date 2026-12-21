@@ -107,6 +107,21 @@ def check(browser, folder):
     page.click("#practice")
     page.click("#actions button:last-child")
     expect(page.locator("#practiceError")).to_contain_text("请填写")
+    page.locator("#trialFile").set_input_files({
+        "name": "bad.html", "mimeType": "text/html", "buffer": b"\xff\xfe\x80"})
+    expect(page.locator("#practiceError")).to_contain_text("UTF-8")
+    expect(page.locator("#trialFrame")).to_be_hidden()
+    page.locator("#trialFile").set_input_files({
+        "name": "form.html", "mimeType": "text/html",
+        "buffer": b"""<form onsubmit="event.preventDefault();this.textContent='submitted'">
+            <button>test</button></form>
+            <form action="https://example.invalid/" id="blocked"><button>send</button></form>"""})
+    forms = page.frame_locator("#trialFrame")
+    forms.get_by_text("test", exact=True).click()
+    expect(forms.locator("form").first).to_have_text("submitted")
+    with page.expect_console_message(predicate=lambda msg: "example.invalid" in msg.text and
+                                     ("form-action" in msg.text or "frame-src" in msg.text)):
+        forms.get_by_text("send", exact=True).click()
     page.locator("#trialFile").set_input_files("examples/try-checkout.html")
     trial = page.frame_locator("#trialFrame")
     trial.locator("button").click()
@@ -116,6 +131,10 @@ def check(browser, folder):
         try { localStorage.getItem('test'); return false } catch {}
         return true
     }""")
+    page.fill("#trialSteps", "甲" * 1000)
+    page.fill("#trialExpected", "乙" * 500)
+    page.fill("#trialActual", "丙" * 500)
+    expect(page.locator("#trialCount")).to_contain_text("超出")
     page.fill("#trialSteps", "选择优惠券")
     page.fill("#trialExpected", "优惠 20 元")
     page.fill("#trialActual", "实付 130 元")
@@ -123,6 +142,19 @@ def check(browser, folder):
         "name": "trial.png", "mimeType": "image/png",
         "buffer": page.locator("#trialFrame").screenshot(),
     })
+    expect(page.locator("#trialImage")).to_be_visible()
+    page.click("#clearTrialPhoto")
+    expect(page.locator("#trialImage")).to_be_hidden()
+    expect(page.locator("#trialSteps")).to_have_value("选择优惠券")
+    page.locator("#trialSteps").evaluate("""el => {
+        const canvas = document.createElement("canvas");
+        return new Promise(resolve => canvas.toBlob(blob => {
+            const dt = new DataTransfer();
+            dt.items.add(new File([blob], "paste.png", {type: "image/png"}));
+            el.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true}));
+            resolve();
+        }));
+    }""")
     expect(page.locator("#trialImage")).to_be_visible()
     page.click("#actions button:last-child")
     expect(page.locator("#trialFrame")).to_have_count(0)

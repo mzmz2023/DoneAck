@@ -22,6 +22,30 @@ STATUS = {"manual": "待人工确认", "ready": "证据就绪", "stale": "需重
 PAGES = ["工作台", "验收清单", "任务快照", "执行检查", "审查报告", "回执复核"]
 
 
+def split_command(command):
+    if os.name != "nt":
+        return shlex.split(command)
+    import ctypes
+
+    count = ctypes.c_int()
+    parse = ctypes.windll.shell32.CommandLineToArgvW
+    parse.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    parse.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    # A placeholder keeps the special Windows argv[0] rules away from user input.
+    argv = parse("doneack " + command, ctypes.byref(count))
+    if not argv:
+        raise ctypes.WinError()
+    try:
+        return argv[1:count.value]
+    finally:
+        ctypes.windll.kernel32.LocalFree(argv)
+
+
+def plan_rows(report):
+    return [{k: v for k, v in row.items() if k in acceptance.PLAN_FIELDS}
+            for row in report["criteria"]]
+
+
 def font(size=14, bold=False):
     return FONT, -size, "bold" if bold else "normal"
 
@@ -234,8 +258,20 @@ class Workspace:
 
         def loaded(result):
             root, report, snaps = result
-            if root != self.root or report["criteria"]:
-                self.draft = None
+            if self.draft is not None:
+                draft = self.title.get(), self.draft
+                previous = self.report["title"], plan_rows(self.report)
+                incoming = report["title"], plan_rows(report)
+                dirty = draft != previous
+                if dirty and root != self.root and not messagebox.askyesno(
+                    "未保存的清单", "切换项目会丢弃当前清单草稿。仍要切换吗？", default="no"
+                ):
+                    return
+                if not dirty or root != self.root or draft == incoming:
+                    self.draft = None
+                elif previous != incoming:
+                    if messagebox.askyesno("项目清单已变化", "丢弃本地草稿并载入新清单？选择否保留草稿。", default="no"):
+                        self.draft = None
             if root != self.root:
                 self.output = ""
             self.root, self.report, self.snaps = result
@@ -335,10 +371,7 @@ class Workspace:
 
     def checklist(self):
         if self.draft is None:
-            self.draft = [
-                {k: v for k, v in row.items() if k in acceptance.PLAN_FIELDS}
-                for row in self.report["criteria"]
-            ]
+            self.draft = plan_rows(self.report)
             self.title = tk.StringVar(value=self.report["title"])
         rows = self.draft
         existing = bool(self.report["criteria"])
@@ -517,6 +550,7 @@ class Workspace:
             if existing:
                 messagebox.showinfo("已另存", "确认清单内容后，请手动替换项目清单并刷新。")
             else:
+                self.draft = None
                 self.choose(self.root)
 
         tree.bind("<Double-1>", lambda _: edit(selected(tree)) if tree.selection() else None)
@@ -589,7 +623,7 @@ class Workspace:
                     unit = (folder.get().strip() or "tests", pattern.get().strip() or "test*.py", match.get().strip())
                     description = "unittest   " + "   ".join(unit)
                 else:
-                    args = shlex.split(cmd.get())
+                    args = split_command(cmd.get())
                     if not args:
                         raise core.LensError("请输入要执行的命令。")
                     description = repr(args)

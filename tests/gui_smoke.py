@@ -21,6 +21,9 @@ def children(root):
 
 
 def check(root, folder):
+    if os.name == "nt":
+        assert gui.split_command(r'python C:\tests\run.py "D:\my data\用例" ""') == [
+            "python", r"C:\tests\run.py", r"D:\my data\用例", ""]
     project = folder / "订单 系统"
     project.mkdir()
     subprocess.run(["git", "init", "-q", str(project)], check=True)
@@ -97,6 +100,12 @@ def check(root, folder):
     assert app.report["criteria"][0]["steps"] == ["加入商品", "核对金额"]
     assert app.report["criteria"][0]["source"] == "文档第 2 节"
     assert app.report["criteria"][2]["title"] == "核对按钮"
+    app.show(1)
+    app.title.set("尚未保存")
+    app.draft[0]["title"] = "保留本地草稿"
+    click("刷新")
+    assert app.title.get() == "尚未保存" and app.draft[0]["title"] == "保留本地草稿"
+    app.show(0)
     with patch.object(gui, "open_page") as opened:
         click("功能地图")
         assert opened.call_args.args[1] == "#features"

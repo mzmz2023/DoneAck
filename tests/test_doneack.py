@@ -71,6 +71,29 @@ class Repository(unittest.TestCase):
             self.put("tests/test_work.py", "")
             self.assertEqual(core.evidence(self.root)["criteria"][0]["status"], "stale")
 
+    def test_token_source_names(self):
+        for path in ("src/token.py", "tokens.ts", "auth_token.py"):
+            self.assertFalse(core.secret(path))
+        for path in ("token", ".env.token.py", "tokens.json", "secret_token.py",
+                     "token.pem", "access_token.txt", "token.py.bak", "credentials.py"):
+            self.assertTrue(core.secret(path))
+
+    def test_status_skips_structure_and_diff(self):
+        from agent import server
+        from unittest.mock import patch
+        self.put("a.py", "x = 1\n")
+        deleted = self.put("removed.py", "pass")
+        self.commit()
+        deleted.unlink()
+        self.put("a.py", "x = 1\r\n")
+        self.put("test_b.py", "assert True\n")
+        expected = core.review(self.root)
+        with patch.object(core, "outline", side_effect=AssertionError), \
+                patch.object(core, "LineMatcher", side_effect=AssertionError):
+            status = server.call(self.root, "doneack_status", {})
+        self.assertEqual(status["changed_files"], len(expected["files"]))
+        self.assertEqual(status["criteria"], acceptance.evaluate(expected)["criteria"])
+
     def test_summary_preserves_changes_and_findings(self):
         self.put("a.py", "x = 1\n")
         self.put("b.py", "y = 1\n")

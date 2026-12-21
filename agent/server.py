@@ -81,7 +81,7 @@ def call(root, name, args, cache=None):
             path = cli.generate(root, "HEAD", launch=False)
         return {"report": str(path)}
     if name == "doneack_status":
-        review = core.review(root, summary=True)
+        review = core.review(root, status_only=True)
         return {"changed_files": len(review["files"]),
                 "criteria": acceptance.evaluate(review)["criteria"]}
     raise ValueError("未知工具。")

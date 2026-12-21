@@ -137,6 +137,8 @@ def secret(path):
     if path.lower() in (".codex/config.toml", ".mcp.json"):
         return True
     name = path.split("/")[-1].lower()
+    if re.fullmatch(r"(?:auth[_-])?tokens?\.(?:py|[jt]sx?|go|rs|java|cs)", name):
+        return False
     return (
         name.startswith((".env", "id_rsa", "id_dsa", "id_ed25519", "id_ecdsa"))
         or name
@@ -704,7 +706,7 @@ def changes(name, old, new, limit, budget, *, summary=False):
             return None
         out["reason"] = "仅文件模式发生变化" if out["mode"] else "空文件"
         return out
-    if summary and not out["test"]:
+    if summary:
         return out
     left, right = a.splitlines(True), b.splitlines(True)
     seq = LineMatcher(None, left, right)
@@ -753,7 +755,7 @@ def changes(name, old, new, limit, budget, *, summary=False):
     return out
 
 
-def review(root, base="HEAD", *, summary=False):
+def review(root, base="HEAD", *, summary=False, status_only=False):
     from . import acceptance as ac
 
     plan = ac.read_plan(root)
@@ -769,8 +771,9 @@ def review(root, base="HEAD", *, summary=False):
         label = (base + " · " + commit[:8]) if commit else "空仓库"
         detail = commit or "项目暂无提交"
     structure = []
-    after = worktree(root, baseline=before, structure=structure)
-    features.resolve(structure)
+    after = worktree(root, baseline=before, structure=None if status_only else structure)
+    if not status_only:
+        features.resolve(structure)
     candidates = sorted(
         p
         for p in before.keys() | after.keys()
@@ -788,11 +791,11 @@ def review(root, base="HEAD", *, summary=False):
         load_blobs(root, before, subset)
         for path in subset:
             item = changes(path, before.get(path), after.get(path), min(rows, 2500),
-                           budget, summary=summary)
+                           budget, summary=status_only or (summary and not test_file(path)))
             if item:
-                if item["status"] == "D" and not secret(path) and before[path]["mode"] != "120000":
+                if not status_only and item["status"] == "D" and not secret(path) and before[path]["mode"] != "120000":
                     structure.append(outline(path, deleted=True))
-                if item["test"] and not item["partial"]:
+                if not status_only and item["test"] and not item["partial"]:
                     hint = hints.removed_assertions(item["rows"])
                     if hint:
                         test_changes[path] = hint
