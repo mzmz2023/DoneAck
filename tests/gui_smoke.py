@@ -41,6 +41,9 @@ def check(root, folder):
 
     def click(text):
         b = next(x for x in children(root) if isinstance(x, tk.Button) and x["text"] == text)
+        if root.state() == "iconic":
+            root.deiconify()
+            root.update()
         root.update_idletasks()
         assert b.winfo_ismapped() and b.winfo_height() >= 24, (
             text, b.winfo_geometry(), b.master.winfo_geometry(), root.state(), root.geometry()

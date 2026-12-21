@@ -842,6 +842,25 @@ dialog[open] {
   display: flex;
   flex-direction: column;
 }
+dialog.practicing {
+  width: min(94vw, 1160px);
+  max-width: 94vw;
+}
+.trial {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.trial section { min-width: 0; }
+.trial input { display: block; max-width: 100%; margin: 10px 0; }
+.trial iframe { width: 100%; height: 48vh; border: 1px solid var(--line); }
+.trial img { max-width: 100%; max-height: 180px; }
+#practiceError { color: #a53226; margin-right: auto; font-size: 13px; }
+.practicing .actions { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .trial { grid-template-columns: 100%; }
+}
 dialog::backdrop {
   background: #15293d5e;
   backdrop-filter: blur(2px);

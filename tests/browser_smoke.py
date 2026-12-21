@@ -91,11 +91,47 @@ def check(browser, folder):
     page.locator('#mapNav button', has_text="AC-03").click()
     page.click("#mapIntro [data-criterion]")
     expect(page.locator("#accept")).to_be_disabled()
+    page.click("#practice")
+    expect(page.locator(".trial ol")).to_be_visible()
+    page.fill("#trialSteps", "检查异常金额")
+    page.fill("#trialExpected", "应拒绝")
+    page.fill("#trialActual", "已拒绝")
+    page.click("#actions button:last-child")
+    expect(page.locator("#accept")).to_be_disabled()
     page.locator('[data-item="0"]').click()
     page.locator("#accept").click()
     expect(page.locator(".scoreTop b")).to_have_text("0 / 4")
     page.fill("#observed", "公开观察 </script><b>可见</b>")
     page.fill("#reason", "PRIVATE-NOTE")
+    page.click("#accept")
+    page.click("#practice")
+    page.click("#actions button:last-child")
+    expect(page.locator("#practiceError")).to_contain_text("请填写")
+    page.locator("#trialFile").set_input_files("examples/try-checkout.html")
+    trial = page.frame_locator("#trialFrame")
+    trial.locator("button").click()
+    expect(trial.locator("output")).to_contain_text("130")
+    assert trial.locator("body").evaluate("""() => {
+        try { window.parent.document.title; return false } catch {}
+        try { localStorage.getItem('test'); return false } catch {}
+        return true
+    }""")
+    page.fill("#trialSteps", "选择优惠券")
+    page.fill("#trialExpected", "优惠 20 元")
+    page.fill("#trialActual", "实付 130 元")
+    page.locator("#trialPhoto").set_input_files({
+        "name": "trial.png", "mimeType": "image/png",
+        "buffer": page.locator("#trialFrame").screenshot(),
+    })
+    expect(page.locator("#trialImage")).to_be_visible()
+    page.click("#actions button:last-child")
+    expect(page.locator("#trialFrame")).to_have_count(0)
+    expect(page.locator("#observed")).to_have_value(re.compile("公开观察.*实付 130 元", re.S))
+    expect(page.locator("#imageHere img")).to_be_visible()
+    expect(page.locator(".scoreTop b")).to_have_text("0 / 4")
+    page.click("#practice")
+    page.fill("#trialSteps", "PRIVATE-DISCARD")
+    page.click("#close")
     page.click("#accept")
     page.locator("#photo").set_input_files(
         {
@@ -114,7 +150,12 @@ def check(browser, folder):
     page.click("#share")
     share = folder / "customer.html"
     client = download(page, "#actions button:last-child", share)
+    assert "实付 130 元" in client
     for secret in [
+        "PRIVATE-DISCARD",
+        "try-checkout.html",
+        "trialFrame",
+        "applyCoupon",
         "优惠券抵扣",
         "示例需求 · 异常折扣保护",
         "实付仍为 100 元",
@@ -191,6 +232,11 @@ def check(browser, folder):
     page.fill("#lines", "按地区筛选\n保留原链接")
     page.get_by_role("button", name="开始验收").click()
     expect(page.locator("#featureTab")).to_be_hidden()
+    page.click("#practice")
+    page.locator("#trialFile").set_input_files("examples/try-checkout.html")
+    expect(page.locator("#trialFrame")).to_be_visible()
+    assert page.locator("#body").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.click("#close")
     page.fill("#reason", "人工检查")
     page.click("#accept")
     page.click("#moreOps")

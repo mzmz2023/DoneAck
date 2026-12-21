@@ -451,6 +451,109 @@ function renderBoard() {
   if (shown.length) inspect(all[index]);
   else $("inspector").hidden = true;
 }
+async function readPhoto(f, r) {
+  if (
+    !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
+    f.size > 8 * 1024 * 1024
+  )
+    throw Error("请选择 8 MB 内的有效图片");
+  const img = await createImageBitmap(f);
+  const canvas = document.createElement("canvas"),
+    ratio = Math.min(1, 1400 / Math.max(img.width, img.height));
+  canvas.width = Math.max(1, Math.round(ratio * img.width));
+  canvas.height = Math.max(1, Math.round(ratio * img.height));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  const photo = canvas.toDataURL("image/jpeg", 0.83);
+  if (
+    photo.length +
+      items().reduce(
+        (sum, i) => sum + (r === i ? 0 : ann(i).photo?.length || 0),
+        0,
+      ) >
+    2800000
+  )
+    throw Error("截图总量已达上限，请缩小图片");
+  return photo;
+}
+function practice(r, commit) {
+  let url, photo, loading = false;
+  dialog("浏览器实操 · " + r.id,
+    '<div class="trial"><section><b>1　操作可信的单文件网页</b>' +
+    '<p>仅支持内嵌脚本与样式的 HTML，限 4 MB。选择后立即执行。请用测试数据，勿输入密码。也可在外部测试环境操作。</p>' +
+    '<input id="trialFile" type="file" accept=".html,.htm" aria-label="选择网页">' +
+    '<iframe id="trialFrame" title="隔离预览" sandbox="allow-scripts" hidden></iframe>' +
+    '<p>关闭后销毁预览。外部资源、表单提交和本机存储受限。</p></section>' +
+    '<section><b>2　核对「' + esc(r.title) + '」</b>' +
+    (r.steps?.length ? '<details open><summary>计划步骤 · 仅供参考</summary><ol>' +
+      r.steps.map(s => '<li>' + esc(s) + '</li>').join("") + '</ol></details>' : "") +
+    '<label for="trialSteps">复现步骤</label><textarea id="trialSteps" rows="3" maxlength="1000" placeholder="写下实际执行的操作"></textarea>' +
+    '<label for="trialExpected">预期结果</label><textarea id="trialExpected" rows="2" maxlength="500"></textarea>' +
+    '<label for="trialActual">实际结果</label><textarea id="trialActual" rows="2" maxlength="500"></textarea>' +
+    '<label for="trialPhoto">截图（可选，保存后替换原图）</label><input id="trialPhoto" type="file" accept="image/jpeg,image/png,image/webp">' +
+    '<img id="trialImage" alt="待保存截图" hidden>' +
+    '<p>记录会追加到公开观察，截图也会发给验收人。请先检查隐私。</p></section></div>',
+    [["取消", () => modal.close()], ["保存到观察", () => {
+      if (loading) return;
+      const [steps, expected, actual] = ["trialSteps", "trialExpected", "trialActual"]
+        .map(id => $(id).value.trim());
+      if (!steps || !expected || !actual) return text("practiceError", "请填写步骤、预期和实际结果");
+      const evidence = [$("observed").value, "复现步骤　" + steps,
+        "预期结果　" + expected, "实际结果　" + actual].filter(Boolean).join("\n");
+      if (evidence.length > 1600) return text("practiceError", "观察合计超过 1600 字，请精简");
+      modal.close();
+      commit(evidence, photo);
+    }, "primary"]]);
+  modal.classList.add("practicing");
+  const error = document.createElement("span");
+  error.id = "practiceError";
+  error.setAttribute("role", "alert");
+  $("actions").prepend(error);
+  const frame = $("trialFrame");
+  $("trialFile").onchange = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    frame.hidden = true;
+    frame.removeAttribute("src");
+    if (url) URL.revokeObjectURL(url);
+    if (!/\.html?$/i.test(file.name) || file.size > 4 * 1024 * 1024)
+      return error.textContent = "请选择 4 MB 内的 HTML";
+    error.textContent = "";
+    url = URL.createObjectURL(new Blob([file], {type: "text/html;charset=utf-8"}));
+    frame.src = url;
+    frame.hidden = false;
+  };
+  const input = $("trialPhoto"), image = $("trialImage");
+  input.onchange = async () => {
+    if (!input.files.length) return;
+    input.disabled = loading = true;
+    error.textContent = "";
+    try {
+      photo = await readPhoto(input.files[0], r);
+      image.src = photo;
+      image.hidden = false;
+    } catch (e) {
+      error.textContent = e instanceof DOMException ? "无法读取截图" : e.message;
+      input.value = "";
+      photo = null;
+      image.hidden = true;
+    } finally {
+      input.disabled = loading = false;
+    }
+  };
+  modal.addEventListener("close", () => {
+    frame.remove();
+    if (url) URL.revokeObjectURL(url);
+    modal.classList.remove("practicing");
+    if (input.isConnected) {
+      $("body").replaceChildren();
+      $("actions").replaceChildren();
+    }
+  }, {once: true});
+}
 function inspect(r) {
   const a = ann(r),
     issue = !allowed(r);
@@ -487,6 +590,7 @@ function inspect(r) {
       ? "<p>当前证据不足。记录问题后可退回，重新生成报告前不能接受此项。</p>"
       : "") +
     "</div>" +
+    '<button id="practice" class="basic">浏览器实操 →</button>' +
     '<label for="observed">观察记录 <small>会展示给验收人</small></label><textarea id="observed" rows="2" maxlength="1600" placeholder="操作步骤、预期和实际结果">' +
     esc(a.evidence) +
     "</textarea>" +
@@ -548,43 +652,27 @@ function inspect(r) {
       toast("内容已变更，请重新确认");
     } else record("pending", false);
   };
+  $("practice").onclick = () => {
+    if (fileBusy) return;
+    practice(r, (evidence, photo) => {
+      $("observed").value = evidence;
+      if (photo) a.photo = photo;
+      record("pending");
+    });
+  };
   $("attach").onclick = () => $("photo").click();
   $("photo").onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
-      f.size > 8 * 1024 * 1024
-    )
-      return toast("请选择 8 MB 内的有效图片");
     fileBusy = true;
     try {
-      const img = await createImageBitmap(f);
-      const canvas = document.createElement("canvas"),
-        ratio = Math.min(1, 1400 / Math.max(img.width, img.height));
-      canvas.width = Math.max(1, Math.round(ratio * img.width));
-      canvas.height = Math.max(1, Math.round(ratio * img.height));
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "white";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      img.close();
-      const photo = canvas.toDataURL("image/jpeg", 0.83);
-      if (
-        photo.length +
-          items().reduce(
-            (sum, i) => sum + (r === i ? 0 : ann(i).photo?.length || 0),
-            0,
-          ) >
-        2800000
-      )
-        return toast("截图总量已达上限，请缩小图片");
+      const photo = await readPhoto(f, r);
       if (items()[index] !== r) return;
       invalidatePage();
       a.photo = photo;
       record("pending");
-    } catch {
-      toast("无法读取图片，请换一张截图");
+    } catch (error) {
+      toast(error instanceof DOMException ? "无法读取图片，请换一张截图" : error.message);
     } finally {
       fileBusy = false;
     }

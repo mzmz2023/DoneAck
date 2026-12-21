@@ -13,7 +13,7 @@ COMMON = ["doneack/" + name for name in RUNTIME]
 BUNDLES = {
     "DoneAck-Desktop": COMMON + [
         "Start.cmd", "run.py", "doneack/__main__.py", "doneack/gui.py",
-        "examples/DoneAck-Demo.html", "docs/architecture.md", "README.md",
+        "examples/DoneAck-Demo.html", "examples/try-checkout.html", "docs/architecture.md", "README.md",
     ],
     "DoneAck-Agent": COMMON + [
         "agent/Start-Agent.cmd", "agent/__init__.py", "agent/deploy.py",
