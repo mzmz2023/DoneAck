@@ -1425,9 +1425,11 @@ dialog::backdrop {
 }
 .workControls {
   margin: 18px 0 13px;
+  flex-wrap: wrap;
 }
 .switches {
   gap: 4px;
+  flex-wrap: wrap;
 }
 .switches button {
   padding: 7px 14px;
@@ -1505,7 +1507,8 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 .nameGroup small,
-.caseId {
+.caseId,
+.roundId {
   font-size: 12px;
   font-weight: 550;
   color: #607687;
@@ -2001,3 +2004,179 @@ dialog::backdrop {
 .related summary { color: var(--teal); cursor: pointer; font-size: 13px; }
 .related button { justify-content: start; flex-wrap: wrap; padding: 6px 0; width: 100%; }
 .related button:hover b { color: var(--teal); }
+
+/* Round-to-round comparison preview and internal reminder banner */
+dialog.comparing {
+  width: min(94vw, 860px);
+  max-width: 94vw;
+}
+.roundNote {
+  margin-bottom: 12px;
+}
+.roundMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.roundStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: #f1f5f8;
+  color: #415566;
+  font-size: 12.5px;
+}
+.roundStat b {
+  font-family: var(--mono);
+  color: var(--ink);
+}
+.roundAlert {
+  margin: 12px 0 14px;
+  padding: 13px 15px;
+  border-radius: 9px;
+  background: #fff3ec;
+  border: 1px solid #f4cbb6;
+  color: #9e3d19;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.roundAlert > p {
+  color: #8f4729;
+  margin: 4px 0 10px;
+}
+.roundAlertItem {
+  padding: 8px 10px;
+  margin-top: 8px;
+  border-radius: 7px;
+  background: #fffaf7;
+  border-left: 3px solid #d76b3d;
+}
+.roundAlertItem strong {
+  display: inline-block;
+  margin-right: 8px;
+  font: 600 13px/1.4 var(--sans);
+  letter-spacing: normal;
+  color: #9e3d19;
+}
+.roundAlertItem span {
+  font-size: 12.5px;
+  color: #5c4940;
+}
+.roundAlertItem p {
+  margin: 4px 0 0;
+  color: #7c3518;
+  font-size: 12.5px;
+}
+#roundFilters {
+  margin: 10px 0 12px;
+}
+#roundRows {
+  display: grid;
+  gap: 10px;
+}
+.roundRow {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: #fcfdfe;
+  overflow-wrap: anywhere;
+}
+.roundRow.round-changed,
+.roundRow.round-removed {
+  border-color: #efc8b4;
+  background: #fffbf9;
+}
+.roundRowHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.roundRowTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.roundDiff {
+  font-size: 12.5px;
+  color: #9b451c;
+  margin: 0 0 6px;
+}
+.roundPrev {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #fff3ec;
+  color: #9e3d19;
+  font-size: 12.5px;
+}
+.roundPrev b {
+  display: inline-block;
+  margin-right: 8px;
+}
+.roundMeta {
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.roundMeta b {
+  color: #364b5c;
+  font-weight: 600;
+}
+.roundRemovedTag {
+  font-size: 12px;
+  color: #9b451c;
+}
+.pill.reusable {
+  color: #056b54;
+  background: #d5f2e7;
+}
+.pill.evidence_changed,
+.pill.unknown {
+  color: #825918;
+  background: #fff3d6;
+}
+.pill.changed,
+.pill.removed {
+  color: #aa461e;
+  background: #fff0e7;
+}
+.pill.added {
+  color: #2f5b9e;
+  background: #e6efff;
+}
+.roundBanner {
+  margin-top: 14px;
+  padding: 14px 18px;
+  border: 1px solid #d5e2e8;
+  border-radius: 12px;
+  background: #f8fbfc;
+}
+.roundBannerHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.roundBannerHead b {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.roundBanner .roundAlert {
+  margin: 10px 0 0;
+}
+@media (max-width: 760px) {
+  .roundBanner {
+    padding: 12px 14px;
+  }
+  .roundRow {
+    padding: 11px 12px;
+  }
+}

@@ -1432,9 +1432,11 @@ dialog::backdrop {
 }
 .workControls {
   margin: 18px 0 13px;
+  flex-wrap: wrap;
 }
 .switches {
   gap: 4px;
+  flex-wrap: wrap;
 }
 .switches button {
   padding: 7px 14px;
@@ -1512,7 +1514,8 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 .nameGroup small,
-.caseId {
+.caseId,
+.roundId {
   font-size: 12px;
   font-weight: 550;
   color: #607687;
@@ -2008,6 +2011,182 @@ dialog::backdrop {
 .related summary { color: var(--teal); cursor: pointer; font-size: 13px; }
 .related button { justify-content: start; flex-wrap: wrap; padding: 6px 0; width: 100%; }
 .related button:hover b { color: var(--teal); }
+
+/* Round-to-round comparison preview and internal reminder banner */
+dialog.comparing {
+  width: min(94vw, 860px);
+  max-width: 94vw;
+}
+.roundNote {
+  margin-bottom: 12px;
+}
+.roundMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.roundStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: #f1f5f8;
+  color: #415566;
+  font-size: 12.5px;
+}
+.roundStat b {
+  font-family: var(--mono);
+  color: var(--ink);
+}
+.roundAlert {
+  margin: 12px 0 14px;
+  padding: 13px 15px;
+  border-radius: 9px;
+  background: #fff3ec;
+  border: 1px solid #f4cbb6;
+  color: #9e3d19;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.roundAlert > p {
+  color: #8f4729;
+  margin: 4px 0 10px;
+}
+.roundAlertItem {
+  padding: 8px 10px;
+  margin-top: 8px;
+  border-radius: 7px;
+  background: #fffaf7;
+  border-left: 3px solid #d76b3d;
+}
+.roundAlertItem strong {
+  display: inline-block;
+  margin-right: 8px;
+  font: 600 13px/1.4 var(--sans);
+  letter-spacing: normal;
+  color: #9e3d19;
+}
+.roundAlertItem span {
+  font-size: 12.5px;
+  color: #5c4940;
+}
+.roundAlertItem p {
+  margin: 4px 0 0;
+  color: #7c3518;
+  font-size: 12.5px;
+}
+#roundFilters {
+  margin: 10px 0 12px;
+}
+#roundRows {
+  display: grid;
+  gap: 10px;
+}
+.roundRow {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: #fcfdfe;
+  overflow-wrap: anywhere;
+}
+.roundRow.round-changed,
+.roundRow.round-removed {
+  border-color: #efc8b4;
+  background: #fffbf9;
+}
+.roundRowHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.roundRowTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.roundDiff {
+  font-size: 12.5px;
+  color: #9b451c;
+  margin: 0 0 6px;
+}
+.roundPrev {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #fff3ec;
+  color: #9e3d19;
+  font-size: 12.5px;
+}
+.roundPrev b {
+  display: inline-block;
+  margin-right: 8px;
+}
+.roundMeta {
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.roundMeta b {
+  color: #364b5c;
+  font-weight: 600;
+}
+.roundRemovedTag {
+  font-size: 12px;
+  color: #9b451c;
+}
+.pill.reusable {
+  color: #056b54;
+  background: #d5f2e7;
+}
+.pill.evidence_changed,
+.pill.unknown {
+  color: #825918;
+  background: #fff3d6;
+}
+.pill.changed,
+.pill.removed {
+  color: #aa461e;
+  background: #fff0e7;
+}
+.pill.added {
+  color: #2f5b9e;
+  background: #e6efff;
+}
+.roundBanner {
+  margin-top: 14px;
+  padding: 14px 18px;
+  border: 1px solid #d5e2e8;
+  border-radius: 12px;
+  background: #f8fbfc;
+}
+.roundBannerHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.roundBannerHead b {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.roundBanner .roundAlert {
+  margin: 10px 0 0;
+}
+@media (max-width: 760px) {
+  .roundBanner {
+    padding: 12px 14px;
+  }
+  .roundRow {
+    padding: 11px 12px;
+  }
+}
 </style>
 <style id="clientStyle" media="not all">* {
   box-sizing: border-box;
@@ -3540,6 +3719,10 @@ function renderBoard() {
     $("setup").onclick = () => newBoard(true);
     return;
   }
+  const hasRound = hasRoundCompare();
+  const hasReturned = !custom && (hasRound || all.some((r) => ann(r).previous));
+  if (!hasReturned && (view === "returned" || view === "reverify")) view = "all";
+  const reverifySet = new Set(hasRound ? state.roundCompare.reverifyIds || [] : []);
   const shown = all
     .map((r, i) => [r, i])
     .filter(
@@ -3547,7 +3730,9 @@ function renderBoard() {
         view === "all" ||
         (view === "pending" && verdict(r) === "pending" && allowed(r)) ||
         (view === "issue" && (verdict(r) === "rework" || !allowed(r))) ||
-        (view === "accepted" && verdict(r) === "accepted"),
+        (view === "accepted" && verdict(r) === "accepted") ||
+        (view === "returned" && Boolean(ann(r).previous)) ||
+        (view === "reverify" && (!allowed(r) || Boolean(ann(r).previous) || reverifySet.has(r.id))),
     );
   if (!shown.some(([, i]) => i === index)) index = shown[0]?.[1] ?? 0;
   const summary =
@@ -3568,14 +3753,28 @@ function renderBoard() {
     '%"></i><i style="width:' +
     (back * 100) / n +
     '%"></i></div></section>';
+  const roundBanner = hasRound
+    ? '<section class="roundBanner"><div class="roundBannerHead"><b>本轮复验对照</b><span>上轮退回 ' +
+      (Number(state.roundCompare.counts.returned) || 0) +
+      " · 需重新验证 " +
+      (Number(state.roundCompare.counts.reverify) || 0) +
+      " · 可沿用 " +
+      (Number(state.roundCompare.counts.reusable) || 0) +
+      "（仅内部可见）</span><span class=\"push\"></span>" +
+      '<button id="openCompare" class="linkBtn">查看对照详情 →</button></div>' +
+      renderRoundAlerts(state.roundCompare.alerts || []) +
+      "</section>"
+    : "";
+  const switches = [
+    ["all", "全部"],
+    ["pending", "待确认"],
+    ["issue", "待处理"],
+    ["accepted", "已接受"],
+    ...(hasReturned ? [["returned", "上轮退回"], ["reverify", "需重新验证"]] : []),
+  ];
   const controls =
     '<div class="workControls"><div class="switches">' +
-    [
-      ["all", "全部"],
-      ["pending", "待确认"],
-      ["issue", "待处理"],
-      ["accepted", "已接受"],
-    ]
+    switches
       .map(
         ([k, v]) =>
           '<button class="' +
@@ -3632,10 +3831,13 @@ function renderBoard() {
     .join("");
   $("board").innerHTML =
     summary +
+    roundBanner +
     controls +
     '<div class="boardGrid"><div class="cases">' +
     (list || '<div class="blank">当前筛选下没有验收项。</div>') +
     '</div><div id="inspector"></div></div>';
+  if ($("openCompare"))
+    $("openCompare").onclick = () => showRoundComparison(state.roundCompare, "applied");
   $("moreOps").onclick = operations;
   $("board")
     .querySelectorAll("[data-show]")
@@ -3928,15 +4130,550 @@ function inspect(r) {
   $("reject").onclick = () => decide("rework");
   $("resetVote").onclick = () => decide("pending");
 }
+const criterionKinds = {
+  manual: "人工检查",
+  command: "命令检查",
+  unittest: "Python 测试",
+};
+const roundChangeLabels = {
+  reusable: "可沿用",
+  evidence_changed: "证据变化",
+  changed: "定义变化",
+  added: "新增",
+  removed: "移除",
+  unknown: "无法判断",
+};
+
+function validEvidenceKey(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function roundStatusLabel(r) {
+  if (r.status === "ready") return "证据就绪 · 待人工确认";
+  if (r.status === "manual") return "人工验收 · 待人工确认";
+  if (r.status === "stale") return "需重新验证（文件或清单已变化）";
+  if (r.status === "failed") return "执行失败（不能接受）";
+  if (r.status === "missing") return "缺少执行记录（不能接受）";
+  if (r.status === "incomplete")
+    return r.kind === "command"
+      ? "证据不足（命令与原检查不符）"
+      : "证据不足（必需用例未全通过）";
+  return statuses[r.status] || "状态未知";
+}
+
+function roundNextStep(r, change, oldPrevious) {
+  if (change === "removed")
+    return oldPrevious
+      ? "该退回项已从本轮清单移除，不能视为已修复。请核对需求删减或恢复该验收项。"
+      : "已从本轮清单移除，请确认是否为预期删减。";
+  if (change === "changed")
+    return oldPrevious
+      ? "原退回项的定义已变化，旧决定与截图未自动套用，不能视为已修复。请先核对定义变更，再按本轮证据重新验收。"
+      : "条目定义已变化，旧观察与截图不会自动套用。请按新定义重新核对。";
+  if (r.status === "missing")
+    return (
+      "请按此编号执行 " +
+      (r.kind === "unittest" ? "Python 测试" : "命令检查") +
+      " 并重新生成报告，目前不能接受。"
+    );
+  if (r.status === "stale")
+    return (
+      "受跟踪文件、清单或运行状态已变化，请重跑" +
+      (r.kind === "unittest" ? " Python 测试" : "命令检查") +
+      "并重新生成报告，目前不能接受。"
+    );
+  if (r.status === "failed")
+    return "当前检查失败，请排查并修复后重跑检查再重新生成报告，目前不能接受。";
+  if (r.status === "incomplete")
+    return r.kind === "command"
+      ? "命令与首次绑定不符或缺少标识，请重跑原命令或新建编号，目前不能接受。"
+      : "必需用例未全部通过或来源未核实，请补跑全部必需用例并重新生成报告，目前不能接受。";
+  if (r.status === "ready") {
+    if (change === "reusable" && !oldPrevious)
+      return "跟踪内容与执行记录未变，可沿用上轮观察与截图；开始复验后仍需人工重新确认。";
+    if (change === "reusable" && oldPrevious)
+      return "上轮曾退回，但跟踪内容与执行记录未变。请核实修改情况后再确认。";
+    return "证据已就绪，请结合修复结果重新观察并人工确认（旧回执无法用于本轮）。";
+  }
+  if (change === "reusable" && !oldPrevious)
+    return "跟踪内容未变，可沿用上轮观察与截图；开始复验后仍需人工重新确认。";
+  if (change === "reusable" && oldPrevious)
+    return "上轮曾退回，但跟踪内容未变。请亲自核实问题是否已处理后再确认。";
+  return "请亲自操作或使用浏览器实操核对实际结果，补充观察后人工确认。";
+}
+
+function validateRound(saved, workspace) {
+  if (
+    !saved ||
+    typeof saved !== "object" ||
+    Array.isArray(saved) ||
+    saved.schema !== "doneack-round/1" ||
+    typeof workspace !== "string" ||
+    !workspace ||
+    saved.workspace !== workspace
+  )
+    throw Error("请选择本仓库上轮保存的 .round.json 文件。");
+  if (!Array.isArray(saved.rows) || saved.rows.length < 1 || saved.rows.length > 80)
+    throw Error("上轮记录格式无效。");
+  const seen = new Set();
+  let photoSize = 0;
+  const rows = [];
+  for (const row of saved.rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row))
+      throw Error("上轮记录格式无效。");
+    const { id, title, kind, key, evidence, photo, previous } = row;
+    if (typeof id !== "string" || !/^[A-Z][A-Z0-9_-]{0,31}$/.test(id))
+      throw Error("上轮记录格式无效。");
+    if (seen.has(id))
+      throw Error("上轮记录包含重复编号（" + id + "），已拒绝导入。");
+    seen.add(id);
+    if (
+      typeof title !== "string" ||
+      !title.trim() ||
+      title.length > 300 ||
+      /[\x00-\x1f\x7f]/.test(title) ||
+      typeof kind !== "string" ||
+      !Object.hasOwn(criterionKinds, kind) ||
+      (key !== undefined && key !== null && (typeof key !== "string" || key.length > 128)) ||
+      typeof previous !== "string" ||
+      previous.length > 1600 ||
+      typeof evidence !== "string" ||
+      evidence.length > 1600 ||
+      typeof photo !== "string" ||
+      (photo && !validPhoto(photo)) ||
+      (photoSize += photo.length) > 2800000
+    )
+      throw Error("上轮记录格式无效。");
+    rows.push({
+      id,
+      title,
+      kind,
+      key: key ?? null,
+      evidence,
+      photo,
+      previous: previous.trim() ? previous : "",
+    });
+  }
+  return rows;
+}
+
+function compareRounds(saved, currentCriteria, workspace) {
+  const oldRows = validateRound(saved, workspace);
+  const oldById = new Map(oldRows.map((row) => [row.id, row]));
+  const currentIds = new Set(currentCriteria.map((r) => r.id));
+  const rows = [];
+  const annotations = {};
+  let matched = 0;
+
+  currentCriteria.forEach((r, idx) => {
+    const old = oldById.get(r.id);
+    if (!old) {
+      rows.push({
+        id: r.id,
+        title: r.title,
+        oldTitle: "",
+        kind: r.kind,
+        oldKind: "",
+        change: "added",
+        changeLabel: roundChangeLabels.added,
+        previous: "",
+        currentStatus: r.status,
+        statusLabel: roundStatusLabel(r),
+        canReuse: false,
+        hasOldEvidence: false,
+        hasOldPhoto: false,
+        keepState: "本轮新增，无上轮观察与截图",
+        needsReverify: true,
+        nextStep: roundNextStep(r, "added", ""),
+        definitionDiff: "",
+        returnedAlert: false,
+        currentIndex: idx,
+      });
+      return;
+    }
+
+    const hasOldEvidence = Boolean(old.evidence);
+    const hasOldPhoto = Boolean(old.photo);
+    const hadCapture = hasOldEvidence || hasOldPhoto;
+
+    if (old.title !== r.title || old.kind !== r.kind) {
+      const diffParts = [];
+      if (old.title !== r.title) diffParts.push("原标题：「" + old.title + "」");
+      if (old.kind !== r.kind)
+        diffParts.push(
+          "验收类型：" + criterionKinds[old.kind] + " → " + criterionKinds[r.kind],
+        );
+      rows.push({
+        id: r.id,
+        title: r.title,
+        oldTitle: old.title,
+        kind: r.kind,
+        oldKind: old.kind,
+        change: "changed",
+        changeLabel: roundChangeLabels.changed,
+        previous: old.previous,
+        currentStatus: r.status,
+        statusLabel: roundStatusLabel(r),
+        canReuse: false,
+        hasOldEvidence,
+        hasOldPhoto,
+        keepState: hadCapture
+          ? "定义已变化，不沿用上轮观察与截图"
+          : "定义已变化，无上轮观察与截图",
+        needsReverify: true,
+        nextStep: roundNextStep(r, "changed", old.previous),
+        definitionDiff: diffParts.join(" · "),
+        returnedAlert: Boolean(old.previous),
+        currentIndex: idx,
+      });
+      return;
+    }
+
+    matched += 1;
+    const keysPresent = validEvidenceKey(r.evidenceKey) && validEvidenceKey(old.key);
+    let change;
+    let canReuse = false;
+    let keepState;
+    let needsReverify = true;
+
+    if (!keysPresent) {
+      change = "unknown";
+      keepState = hadCapture
+        ? "缺少有效证据键，无法判断两轮是否一致，不沿用观察与截图"
+        : "缺少有效证据键，无法判断两轮是否一致";
+    } else if (r.evidenceKey === old.key) {
+      change = "reusable";
+      canReuse = true;
+      needsReverify = !allowed(r) || Boolean(old.previous);
+      keepState =
+        hasOldEvidence && hasOldPhoto
+          ? "保留上轮观察与截图"
+          : hasOldEvidence
+            ? "保留上轮观察记录"
+            : hasOldPhoto
+              ? "保留上轮截图"
+              : "跟踪内容与执行记录未变（上轮无观察或截图）";
+    } else {
+      change = "evidence_changed";
+      keepState =
+        hasOldEvidence && hasOldPhoto
+          ? "跟踪文件、条目细节或执行记录已变化，不保留观察与截图"
+          : hasOldEvidence
+            ? "跟踪文件、条目细节或执行记录已变化，不保留观察记录"
+            : hasOldPhoto
+              ? "跟踪文件、条目细节或执行记录已变化，不保留截图"
+              : "跟踪文件、条目细节或执行记录已变化，需按本轮重新观察";
+    }
+
+    annotations[r.id] = { previous: old.previous, decision: "pending" };
+    if (canReuse)
+      Object.assign(annotations[r.id], {
+        evidence: old.evidence,
+        photo: old.photo,
+      });
+
+    rows.push({
+      id: r.id,
+      title: r.title,
+      oldTitle: old.title,
+      kind: r.kind,
+      oldKind: old.kind,
+      change,
+      changeLabel: roundChangeLabels[change],
+      previous: old.previous,
+      currentStatus: r.status,
+      statusLabel: roundStatusLabel(r),
+      canReuse,
+      hasOldEvidence,
+      hasOldPhoto,
+      keepState,
+      needsReverify,
+      nextStep: roundNextStep(r, change, old.previous),
+      definitionDiff: "",
+      returnedAlert: false,
+      currentIndex: idx,
+    });
+  });
+
+  for (const old of oldRows) {
+    if (currentIds.has(old.id)) continue;
+    rows.push({
+      id: old.id,
+      title: old.title,
+      oldTitle: old.title,
+      kind: old.kind,
+      oldKind: old.kind,
+      change: "removed",
+      changeLabel: roundChangeLabels.removed,
+      previous: old.previous,
+      currentStatus: "removed",
+      statusLabel: "本轮已移除",
+      canReuse: false,
+      hasOldEvidence: Boolean(old.evidence),
+      hasOldPhoto: Boolean(old.photo),
+      keepState: old.previous
+        ? "已从本轮清单移除（上轮曾退回，不能视为已修复）"
+        : "已从本轮清单移除，不沿用旧记录",
+      needsReverify: Boolean(old.previous),
+      nextStep: roundNextStep(old, "removed", old.previous),
+      definitionDiff: "",
+      returnedAlert: Boolean(old.previous),
+      currentIndex: -1,
+    });
+  }
+
+  const alerts = rows.filter((row) => row.returnedAlert);
+  const countOf = (type) => rows.filter((row) => row.change === type).length;
+  const counts = {
+    total: rows.length,
+    matched,
+    reusable: countOf("reusable"),
+    evidenceChanged: countOf("evidence_changed"),
+    changed: countOf("changed"),
+    added: countOf("added"),
+    removed: countOf("removed"),
+    unknown: countOf("unknown"),
+    returned: rows.filter((row) => Boolean(row.previous)).length,
+    reverify: rows.filter((row) => row.needsReverify).length,
+    keptCapture: rows.filter((row) => row.canReuse && (row.hasOldEvidence || row.hasOldPhoto))
+      .length,
+    alerts: alerts.length,
+  };
+  const reverifyIds = rows
+    .filter((row) => row.currentIndex >= 0 && row.needsReverify)
+    .map((row) => row.id);
+  return { rows, annotations, alerts, counts, reverifyIds };
+}
+
+function filterRoundRows(rows, filter) {
+  if (filter === "returned") return rows.filter((row) => Boolean(row.previous));
+  if (filter === "reverify") return rows.filter((row) => row.needsReverify);
+  return rows;
+}
+
+function serializeRoundCompare(comparison) {
+  return {
+    counts: comparison.counts,
+    reverifyIds: comparison.reverifyIds,
+    rows: comparison.rows,
+    alerts: comparison.alerts,
+  };
+}
+
+function hasRoundCompare() {
+  const c = state.roundCompare;
+  return Boolean(
+    !custom &&
+      c &&
+      typeof c === "object" &&
+      Array.isArray(c.rows) &&
+      Array.isArray(c.alerts) &&
+      c.counts &&
+      typeof c.counts === "object",
+  );
+}
+
+function renderRoundAlerts(alerts) {
+  if (!alerts?.length) return "";
+  return (
+    '<div class="roundAlert"><b>删除或改名的退回项 · 不能视为已修复</b>' +
+    "<p>以下条目在上轮曾被退回，但本轮已被移除或定义发生变化。旧决定、观察和截图不会自动套用，请人工核对。</p>" +
+    alerts
+      .map(
+        (row) =>
+          '<div class="roundAlertItem"><strong>' +
+          esc(row.id) +
+          " · " +
+          esc(row.change === "removed" ? "本轮已移除" : "定义已变化") +
+          "</strong><span>原：「" +
+          esc(row.oldTitle) +
+          "」" +
+          (row.change === "changed" ? " → 现：「" + esc(row.title) + "」" : "") +
+          '</span><p class="observedText">上轮退回：' +
+          esc(row.previous) +
+          "</p></div>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+
+function showRoundComparison(comparison, mode = "preview") {
+  let activeFilter = "all";
+  const c = comparison.counts;
+  const metrics = [
+    ["上轮退回", c.returned],
+    ["需重新验证", c.reverify],
+    ["可沿用", c.reusable],
+    ["证据变化", c.evidenceChanged],
+    ...(c.changed ? [["定义变化", c.changed]] : []),
+    ...(c.added ? [["新增", c.added]] : []),
+    ...(c.removed ? [["移除", c.removed]] : []),
+    ...(c.unknown ? [["无法判断", c.unknown]] : []),
+  ];
+  const actions =
+    mode === "preview"
+      ? [
+          ["取消", () => modal.close()],
+          [
+            "开始复验",
+            () => {
+              boardState().lastPacket = "edited";
+              boardState().annotations = comparison.annotations;
+              state.roundCompare = serializeRoundCompare(comparison);
+              view = "all";
+              const firstReturned = items().findIndex(
+                (r) => comparison.annotations[r.id]?.previous,
+              );
+              const firstReverify = items().findIndex((r) =>
+                comparison.reverifyIds.includes(r.id),
+              );
+              index =
+                firstReturned >= 0
+                  ? firstReturned
+                  : firstReverify >= 0
+                    ? firstReverify
+                    : 0;
+              dirty();
+              modal.close();
+              renderBoard();
+              toast("已开始复验，所有决定已重置为待确认");
+            },
+            "primary",
+          ],
+        ]
+      : [["关闭", () => modal.close()]];
+
+  dialog(
+    mode === "preview" ? "复验对照预览" : "本轮复验对照",
+    '<p class="roundNote">' +
+      (mode === "preview"
+        ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。仅基于 doneack-round/1 已有字段比对，不含上轮测试明细或代码差异。"
+        : "本轮复验对照摘要（仅内部可见，不会导出到客户验收页）。点击条目可直接定位到对应验收项。") +
+      "</p>" +
+      (mode === "preview" && c.matched === 0
+        ? '<div class="alert">两轮没有编号和定义完全一致的验收项，旧观察、截图与退回标记都不会自动套用。</div>'
+        : "") +
+      '<div class="roundMetrics">' +
+      metrics
+        .map(([label, n]) => '<span class="roundStat">' + esc(label) + " <b>" + n + "</b></span>")
+        .join("") +
+      "</div>" +
+      renderRoundAlerts(comparison.alerts) +
+      '<div class="switches" id="roundFilters">' +
+      [
+        ["all", "全部 (" + comparison.rows.length + ")"],
+        ["returned", "上轮退回 (" + c.returned + ")"],
+        ["reverify", "需重新验证 (" + c.reverify + ")"],
+      ]
+        .map(
+          ([k, label]) =>
+            '<button class="' +
+            (k === "all" ? "active" : "") +
+            '" data-round-filter="' +
+            k +
+            '">' +
+            esc(label) +
+            "</button>",
+        )
+        .join("") +
+      '</div><div id="roundRows"></div>',
+    actions,
+  );
+  modal.classList.add("comparing");
+  const rowsBox = $("roundRows");
+  modal.addEventListener(
+    "close",
+    () => {
+      modal.classList.remove("comparing");
+      if (rowsBox.isConnected) {
+        $("body").replaceChildren();
+        $("actions").replaceChildren();
+      }
+    },
+    { once: true },
+  );
+
+  function drawRows() {
+    const shown = filterRoundRows(comparison.rows, activeFilter);
+    rowsBox.innerHTML =
+      shown
+        .map(
+          (row) =>
+            '<article class="roundRow round-' +
+            esc(row.change) +
+            '"><div class="roundRowHead"><span class="roundId">' +
+            esc(row.id) +
+            '</span><span class="pill roundTag ' +
+            esc(row.change) +
+            '">' +
+            esc(row.changeLabel) +
+            '</span><span class="pill ' +
+            esc(row.currentStatus) +
+            '">' +
+            esc(row.statusLabel) +
+            '</span><span class="push"></span>' +
+            (row.currentIndex >= 0
+              ? '<button class="linkBtn" data-locate="' +
+                row.currentIndex +
+                '">定位到此项 →</button>'
+              : '<span class="roundRemovedTag">本轮不存在</span>') +
+            '</div><div class="roundRowTitle">' +
+            esc(row.title) +
+            "</div>" +
+            (row.definitionDiff
+              ? '<p class="roundDiff">' + esc(row.definitionDiff) + "</p>"
+              : "") +
+            (row.previous
+              ? '<div class="roundPrev"><b>上轮退回</b><span class="observedText">' +
+                esc(row.previous) +
+                "</span></div>"
+              : "") +
+            '<p class="roundMeta"><b>观察与截图：</b>' +
+            esc(row.keepState) +
+            '</p><p class="roundMeta"><b>下一步：</b>' +
+            esc(row.nextStep) +
+            "</p></article>",
+        )
+        .join("") || '<div class="blank">当前筛选下没有对照条目。</div>';
+  }
+
+  $("roundFilters").onclick = (event) => {
+    const btn = event.target.closest("[data-round-filter]");
+    if (!btn) return;
+    activeFilter = btn.dataset.roundFilter;
+    $("roundFilters")
+      .querySelectorAll("[data-round-filter]")
+      .forEach((b) => b.classList.toggle("active", b === btn));
+    drawRows();
+  };
+
+  $("roundRows").onclick = (event) => {
+    const btn = event.target.closest("[data-locate]");
+    if (!btn) return;
+    const target = Number(btn.dataset.locate);
+    if (!Number.isInteger(target) || target < 0 || target >= items().length) return;
+    modal.close();
+    index = target;
+    view = "all";
+    changeTab(true);
+    renderBoard();
+    if (mode === "preview")
+      toast("已定位到 " + items()[target].id + "（未开始复验，原有批注未改动）");
+  };
+
+  drawRows();
+}
+
 function saveRound() {
   const rows = items().map((r) => ({
     id: r.id,
     title: r.title,
     kind: r.kind,
-    key: r.evidenceKey,
+    key: r.evidenceKey ?? null,
     evidence: ann(r).evidence || "",
     photo: ann(r).photo || "",
-    previous: verdict(r) === "rework" ? ann(r).note : "",
+    previous: verdict(r) === "rework" ? ann(r).note || "" : "",
   }));
   download("DoneAck.round.json", JSON.stringify({
     schema: "doneack-round/1", workspace: data.workspace, rows,
@@ -3973,27 +4710,15 @@ $("previousRound").onchange = async (e) => {
   if (!file || custom) return;
   try {
     if (file.size > 5 * 1024 * 1024) throw Error("复验文件过大。");
-    const saved = JSON.parse(await file.text());
-    if (!modal.open || !$("saveRound") || custom) return;
-    if (saved.schema !== "doneack-round/1" || saved.workspace !== data.workspace ||
-        !Array.isArray(saved.rows) || saved.rows.length > 80)
-      throw Error("请选择本仓库上轮保存的 .round.json 文件。");
-    const next = {};
-    let size = 0;
-    for (const r of items()) {
-      const old = saved.rows.find((v) => v.id === r.id);
-      if (!old || old.title !== r.title || old.kind !== r.kind) continue;
-      const { previous, evidence, photo } = old;
-      if (![previous, evidence].every((s) => typeof s === "string" && s.length <= 1600) ||
-          typeof photo !== "string" || (photo && !validPhoto(photo)) ||
-          (size += photo.length) > 2800000)
-        throw Error("上轮记录格式无效。");
-      next[r.id] = { previous, decision: "pending" };
-      if (r.evidenceKey && r.evidenceKey === old.key)
-        Object.assign(next[r.id], { evidence, photo });
+    let saved;
+    try {
+      saved = JSON.parse(await file.text());
+    } catch {
+      throw Error("上轮记录无法解析，请选择有效的 .round.json 文件。");
     }
-    if (!Object.keys(next).length) throw Error("两轮没有可匹配的验收项。");
-    startRound(next);
+    if (!modal.open || !$("saveRound") || custom) return;
+    const comparison = compareRounds(saved, items(), data.workspace);
+    showRoundComparison(comparison, "preview");
   } catch (err) {
     if ($("importStatus")) text("importStatus", err.message);
   }

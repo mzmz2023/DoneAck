@@ -439,6 +439,332 @@ def git_rounds(browser, folder):
     print("PASS · Git review, rework, evidence drift, sign-off and gate")
 
 
+def round_comparison(browser, folder):
+    """Cover all 8 v0.5 Stage 1 round-comparison scenarios with synthetic order data."""
+    repo = folder / "优惠券复验"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "tests").mkdir()
+    coupons = repo / "coupons.py"
+    ui_file = repo / "ui.txt"
+    test_file = repo / "tests/test_coupons.py"
+    coupons.write_text(
+        "def discount(subtotal, rate):\n    return subtotal * rate // 100\n", "utf8"
+    )
+    ui_file.write_text("结算页明细", "utf8")
+    test_file.write_text(
+        "import unittest\n"
+        "from coupons import discount\n"
+        "class CouponTest(unittest.TestCase):\n"
+        "    def test_negative_rate(self):\n"
+        "        self.assertEqual(discount(10000, -10), 0)\n",
+        "utf8",
+    )
+    plan_v1 = {
+        "title": "订单优惠券复验",
+        "criteria": [
+            {
+                "id": "AC-01",
+                "title": "负折扣率不应让实付金额增加",
+                "kind": "unittest",
+                "tests": ["test_coupons.CouponTest.test_negative_rate"],
+                "watch": ["coupons.py"],
+            },
+            {
+                "id": "AC-02",
+                "title": "结算页单独展示运费",
+                "kind": "manual",
+                "watch": ["ui.txt"],
+            },
+            {
+                "id": "AC-03",
+                "title": "旧版满减文案核对",
+                "kind": "manual",
+                "watch": ["ui.txt"],
+            },
+            {
+                "id": "AC-04",
+                "title": "优惠券过期提示",
+                "kind": "manual",
+                "watch": ["ui.txt"],
+            },
+        ],
+    }
+    (repo / "doneack.json").write_text(json.dumps(plan_v1, ensure_ascii=False), "utf8")
+
+    def cli(*args, code=0):
+        p = subprocess.run(
+            [sys.executable, "-m", "doneack", "-C", str(repo), *args],
+            env=dict(os.environ, DONEACK_HOME=str(folder / "private-cmp")),
+            capture_output=True,
+        )
+        assert p.returncode == code, (p.stdout, p.stderr)
+
+    page = browser.new_page(viewport={"width": 1360, "height": 850})
+    page.set_default_timeout(5000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def open_report(name):
+        out = folder / name
+        cli("report", "--no-open", "-o", str(out))
+        page.goto(out.as_uri())
+        return out
+
+    # Round 1: AC-01 fails test; capture observation & photo on AC-02; reject AC-01, AC-03, AC-04
+    cli("test", "--criterion", "AC-01", "-s", "tests", code=1)
+    open_report("r1.html")
+    page.fill("#observed", "R1 负折扣观察")
+    page.fill("#reason", "PRIVATE-RETURN-NEG 负折扣导致实付增加")
+    page.click("#reject")
+
+    page.click('[data-item="1"]')
+    page.fill("#observed", "R1 运费分行清晰")
+    page.locator("#photo").set_input_files(
+        {
+            "name": "r1-ui.png",
+            "mimeType": "image/png",
+            "buffer": page.locator(".caseId").screenshot(),
+        }
+    )
+    expect(page.locator("#imageHere img")).to_be_visible()
+    page.fill("#reason", "R1 已核对")
+    page.click("#accept")
+
+    page.click('[data-item="2"]')
+    page.fill("#observed", "R1 旧版文案截图")
+    page.locator("#photo").set_input_files(
+        {
+            "name": "r1-old.png",
+            "mimeType": "image/png",
+            "buffer": page.locator(".caseId").screenshot(),
+        }
+    )
+    expect(page.locator("#imageHere img")).to_be_visible()
+    page.fill("#reason", "PRIVATE-RETURN-RENAMED 文案不准确")
+    page.click("#reject")
+
+    page.click('[data-item="3"]')
+    page.fill("#reason", "PRIVATE-RETURN-REMOVED 缺少过期提示")
+    page.click("#reject")
+
+    # Export R1 receipt (for later verifying old receipt cannot pass R2)
+    page.click("#moreOps")
+    r1_receipt = folder / "r1.review.json"
+    download(page, "#actions button:last-child", r1_receipt)
+    r1_round = folder / "r1.round.json"
+    download(page, "#saveRound", r1_round)
+    page.click("#close")
+
+    # Scenario 1: code edited for AC-01, but tests NOT re-run yet -> stale, cannot accept
+    coupons.write_text(
+        "def discount(subtotal, rate):\n    if rate <= 0:\n        return 0\n    return subtotal * rate // 100\n",
+        "utf8",
+    )
+    open_report("r2-stale.html")
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r1_round)
+    expect(page.locator("#roundRows")).to_be_visible()
+    expect(page.locator("#roundRows")).to_contain_text("PRIVATE-RETURN-NEG")
+    expect(page.locator("#roundRows")).to_contain_text("重跑")
+    # Filter inside preview: 上轮退回 & 需重新验证
+    page.click('[data-round-filter="returned"]')
+    expect(page.locator("#roundRows .roundRow")).to_have_count(3)
+    page.click('[data-round-filter="reverify"]')
+    expect(page.locator("#roundRows .roundRow")).to_have_count(3)
+    page.click('[data-round-filter="all"]')
+    expect(page.locator("#roundRows .roundRow")).to_have_count(4)
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#inspector")).to_contain_text("PRIVATE-RETURN-NEG")
+    expect(page.locator("#accept")).to_be_disabled()
+
+    # Scenario 2, 3, 5, 6, 7, 8:
+    # Re-run AC-01 test -> passes (ready); plan & AC-02 watch scope unchanged -> AC-02 keeps observation & photo
+    cli("test", "--criterion", "AC-01", "-s", "tests", code=0)
+    # Old R1 receipt must fail gate
+    cli("gate", str(r1_receipt), code=2)
+
+    open_report("r2-fixed.html")
+    # Write pre-existing annotation on AC-01 so we can verify cancel & rejected imports do NOT mutate it
+    page.fill("#observed", "现有未提交观察")
+    page.fill("#reason", "现有说明")
+    page.click("#accept")
+    expect(page.locator(".scoreTop b")).to_have_text("1 / 4")
+
+    # Scenario 5: reject wrong workspace, corrupt JSON, and duplicate IDs while preserving existing state
+    raw_round = json.loads(r1_round.read_text("utf8"))
+    bad_ws = folder / "bad-ws.round.json"
+    bad_ws.write_text(json.dumps({**raw_round, "workspace": "wrong-ws"}), "utf8")
+    corrupt = folder / "corrupt.round.json"
+    corrupt.write_text("{broken json", "utf8")
+    dup_round = folder / "dup.round.json"
+    dup_round.write_text(
+        json.dumps({**raw_round, "rows": [raw_round["rows"][0], raw_round["rows"][0]]}),
+        "utf8",
+    )
+
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", bad_ws)
+    expect(page.locator("#importStatus")).to_contain_text("本仓库")
+    page.set_input_files("#previousRound", corrupt)
+    expect(page.locator("#importStatus")).to_contain_text("无法解析")
+    page.set_input_files("#previousRound", dup_round)
+    expect(page.locator("#importStatus")).to_contain_text("重复编号")
+    page.click("#close")
+    expect(page.locator("#observed")).to_have_value("现有未提交观察")
+    expect(page.locator(".scoreTop b")).to_have_text("1 / 4")
+
+    # Scenario 6: preview -> cancel (no side effects), preview again -> no accumulation, click locate -> no side effects
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r1_round)
+    expect(page.locator("#roundRows .roundRow")).to_have_count(4)
+    expect(page.locator("#roundRows")).to_contain_text("证据就绪")
+    page.get_by_text("取消", exact=True).click()
+    expect(page.locator("#observed")).to_have_value("现有未提交观察")
+    expect(page.locator(".scoreTop b")).to_have_text("1 / 4")
+
+    # Import same file a second time -> count must remain 4 (no accumulation); click locate on AC-02 -> no mutation
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r1_round)
+    expect(page.locator("#roundRows .roundRow")).to_have_count(4)
+    page.locator('#roundRows [data-locate="1"]').click()
+    expect(page.locator(".caseId")).to_have_text("AC-02")
+    expect(page.locator(".scoreTop b")).to_have_text("1 / 4")
+
+    # Confirm start re-verification
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r1_round)
+    page.get_by_text("开始复验", exact=True).click()
+    # All decisions reset to pending; AC-01 focused with previous return reason and cleared observation
+    expect(page.locator(".scoreTop b")).to_have_text("0 / 4")
+    expect(page.locator(".caseId")).to_have_text("AC-01")
+    expect(page.locator("#inspector")).to_contain_text("PRIVATE-RETURN-NEG")
+    expect(page.locator("#observed")).to_have_value("")
+    expect(page.locator("#accept")).to_be_enabled()
+    # Board filters include 上轮退回 and 需重新验证
+    page.locator('[data-show="returned"]').click()
+    expect(page.locator(".criterion")).to_have_count(3)
+    page.locator('[data-show="reverify"]').click()
+    expect(page.locator(".criterion")).to_have_count(3)
+    page.locator('[data-show="all"]').click()
+    expect(page.locator(".criterion")).to_have_count(4)
+    # Scenario 3: AC-02 untouched watch scope -> keeps observation & photo, clears decision
+    page.click('[data-item="1"]')
+    expect(page.locator("#observed")).to_have_value("R1 运费分行清晰")
+    expect(page.locator("#imageHere img")).to_be_visible()
+    expect(page.locator("#reason")).to_have_value("")
+    # Mobile width check after applying round comparison
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.set_viewport_size({"width": 1360, "height": 850})
+
+    # Scenario 7: Export client page and verify zero private leaks
+    page.click('[data-item="0"]')
+    page.fill("#reason", "PRIVATE-NOTE-R2")
+    page.click("#accept")
+    page.click("#share")
+    client_path = folder / "r2-client.html"
+    client_html = download(page, "#actions button:last-child", client_path)
+    assert "R1 运费分行清晰" in client_html
+    for secret in [
+        "PRIVATE-RETURN-NEG",
+        "PRIVATE-RETURN-RENAMED",
+        "PRIVATE-RETURN-REMOVED",
+        "PRIVATE-NOTE-R2",
+        "coupons.py",
+        "test_negative_rate",
+        "CouponTest",
+        "roundAlert",
+        "不能视为已修复",
+    ]:
+        assert secret not in client_html, secret
+
+    # Scenario 8: Sign off current version -> gate passes (0), then modify tracked file -> gate fails (2)
+    client_page = browser.new_page()
+    client_page.goto(client_path.as_uri())
+    for i in range(4):
+        client_page.locator("textarea").nth(i).fill("复验通过")
+        client_page.locator(".accepted").nth(i).click()
+    r2_receipt = folder / "r2-accepted.json"
+    download(client_page, "#download", r2_receipt)
+    client_page.close()
+    cli("gate", str(r2_receipt), code=0)
+    coupons.write_text(
+        "def discount(subtotal, rate):\n    if rate <= 0:\n        return 0\n    return min(subtotal, subtotal * rate // 100)\n",
+        "utf8",
+    )
+    cli("gate", str(r2_receipt), code=2)
+
+    # Scenario 4: Rename/reuse AC-03, remove AC-04, add AC-05 -> show diff & alerts, never auto-apply old capture/decision
+    plan_v2 = {
+        "title": "订单优惠券复验",
+        "criteria": [
+            {
+                "id": "AC-01",
+                "title": "负折扣率不应让实付金额增加",
+                "kind": "unittest",
+                "tests": ["test_coupons.CouponTest.test_negative_rate"],
+                "watch": ["coupons.py"],
+            },
+            {
+                "id": "AC-02",
+                "title": "结算页单独展示运费",
+                "kind": "manual",
+                "watch": ["ui.txt"],
+            },
+            {
+                "id": "AC-03",
+                "title": "编号复用的新需求标题",
+                "kind": "manual",
+                "watch": ["ui.txt"],
+            },
+            {
+                "id": "AC-05",
+                "title": "新增满减说明浮层",
+                "kind": "manual",
+                "watch": ["ui.txt"],
+            },
+        ],
+    }
+    (repo / "doneack.json").write_text(json.dumps(plan_v2, ensure_ascii=False), "utf8")
+    open_report("r3-plan-change.html")
+    # Also verify HTML escaping of untrusted previous text in preview
+    xss = "</script><img src=x onerror=alert(1)>"
+    xss_round = folder / "r1-xss.round.json"
+    xss_rows = [dict(row) for row in raw_round["rows"]]
+    xss_rows[2]["previous"] = "PRIVATE-RETURN-RENAMED " + xss
+    xss_round.write_text(json.dumps({**raw_round, "rows": xss_rows}), "utf8")
+
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", xss_round)
+    expect(page.locator("#roundRows .roundRow")).to_have_count(5)
+    expect(page.locator(".roundAlert")).to_contain_text("PRIVATE-RETURN-RENAMED")
+    expect(page.locator(".roundAlert")).to_contain_text("PRIVATE-RETURN-REMOVED")
+    expect(page.locator(".roundAlert")).to_contain_text("不能视为已修复")
+    expect(page.locator("#modal img")).to_have_count(0)
+    page.get_by_text("开始复验", exact=True).click()
+    # Board reminder shows deleted/renamed rejected items after confirm and can reopen comparison
+    expect(page.locator("#board .roundAlert")).to_contain_text("PRIVATE-RETURN-REMOVED")
+    page.click("#openCompare")
+    expect(page.locator("#roundRows .roundRow")).to_have_count(5)
+    page.locator('#roundRows [data-locate="2"]').click()
+    # AC-03 renamed/reused ID -> old observation, photo, decision, and previous NOT auto-applied
+    expect(page.locator(".caseId")).to_have_text("AC-03")
+    expect(page.locator("#observed")).to_have_value("")
+    expect(page.locator("#imageHere img")).to_have_count(0)
+    expect(page.locator("#inspector")).not_to_contain_text("PRIVATE-RETURN-RENAMED")
+    # Export client page after plan-change round and ensure round alerts never leak
+    page.click("#share")
+    client_v3 = folder / "r3-client.html"
+    client_v3_html = download(page, "#actions button:last-child", client_v3)
+    for secret in ["PRIVATE-RETURN-RENAMED", "PRIVATE-RETURN-REMOVED", "不能视为已修复"]:
+        assert secret not in client_v3_html, secret
+
+    assert not errors, errors
+    page.close()
+    print("PASS · v0.5 round comparison preview, filters, alerts, cancel/idempotency, privacy and gate")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp, sync_playwright() as engine:
         browser = engine.chromium.launch(
@@ -447,5 +773,6 @@ if __name__ == "__main__":
         try:
             check(browser, Path(temp))
             git_rounds(browser, Path(temp))
+            round_comparison(browser, Path(temp))
         finally:
             browser.close()
