@@ -810,8 +810,14 @@ def review(root, base="HEAD", *, summary=False, status_only=False):
         if entry["path"] in test_changes:
             entry.setdefault("findings", []).append(test_changes[entry["path"]])
     result = _evidence(root, plan, head, after)
-    identity = hashlib.sha256((str(root) + detail + result.pop("fingerprint")).encode()).hexdigest()
+    identity = hashlib.sha256((str(root) + detail + result["fingerprint"]).encode()).hexdigest()
     result.update(base=label, detail=detail, files=files, structure=structure, id=identity)
+    if not status_only:
+        from . import history as hist
+        doc, warning = hist.load_history(root)
+        result["history"] = doc
+        if warning:
+            result["historyWarning"] = warning
     return result
 
 
@@ -837,6 +843,7 @@ def _evidence(root, plan, head, after):
     # Detailed case lists are already included in the matching criterion.
     checks = [{k: v for k, v in c.items() if k not in ac.CASE_FIELDS} for c in checks]
     workspace = home_for(root).name
+    plan_digest = ac.digest(plan)
     revision = ac.digest([workspace, fp, head, branch, plan, criteria])
     for row in criteria:
         try:
@@ -850,6 +857,7 @@ def _evidence(root, plan, head, after):
         project=root.name,
         branch=branch,
         fingerprint=fp,
+        planDigest=plan_digest,
         head=head[:8],
         time=now(),
         features=features.group(criteria),

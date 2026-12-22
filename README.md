@@ -3,7 +3,7 @@
 
 DoneAck 帮你审查 AI 交付的项目。先看业务功能和预期操作，再逐项核对需求、代码差异与执行证据。即使 AI 已提交全部改动，仍可查看整个工作区的结构。最终由人决定接受或退回。
 
-**0.4.1 · 本地运行 · 无需模型密钥**
+**0.5.0 · 本地运行 · 无需模型密钥**
 
 [让 AI 接入当前仓库](#setup-prompt) · [让 AI 发布项目到 GitHub](#publish-prompt) · [查看项目拆解示例](#project-map)
 
@@ -15,6 +15,12 @@ DoneAck 帮你审查 AI 交付的项目。先看业务功能和预期操作，�
 | 在编程 Agent 内拆解项目、核对证据、生成报告 | [下载 Agent 版 ZIP](./downloads/DoneAck-Agent.zip?raw=true) | 复制下方接入 Prompt，或双击 `agent/Start-Agent.cmd` 生成配置 |
 
 两个包可以独立使用。Git 验收需要 Python 3.10+ 和 Git 2.31+。Windows 图形入口需要 Tcl/Tk。Agent 版按需部署，不会自动安装技能或修改配置。[查看 MCP 和 Skill 接入说明](./agent/README.md)
+
+## 0.5 复验对比、返工任务与有限轮次历史
+
+1. **复验对比预览**：在「回执与清单 → 读取上轮记录」中选择 `DoneAck.round.json` 后，先预览两轮对照（新增、移除、定义变化、证据变化、可沿用、无法判断），支持筛选与点击定位；取消预览不会改动现有批注，确认「开始复验」后才会重置决定并记录新轮次。
+2. **返工任务交接**：在「交接单 → 返工任务（给 Agent）」预览、复制或下载结构化 Markdown 任务，汇总退回项、证据阻塞项、复现步骤、预期/实际结果、关联文件与复验方式，不含源码且明确声明仅作数据处理，绝不进入客户验收页。
+3. **有限轮次与复验历史**：在开发报告进入「复验历史」（或桌面工作台快捷入口），查看多轮时间线、单验收项历次演变、三维度问题生命周期（证据状态 / 人工决定 / 返工生命周期）与可解释的重复失败检测（区分「确认重复失败」「疑似重复失败」「无法判断」）。默认最多连续返工 3 轮（不含首验），达到上限或出现确认重复失败时暂停自动返工并提示人工介入，用户可明确填写说明延长上限并保留可追溯记录。浏览器本地存储、本机私有 `history.json` 与可导出 `DoneAck.history.json` 通过显式导入/导出同步，历史从不替代实时工作区证据，绝不导出至客户验收页。
 
 ## 0.4 浏览器实操验收
 
@@ -86,7 +92,7 @@ MCP 由 Agent 客户端通过标准输入输出启动和管理，无需手动打
 2. 在仓库外选一个稳定、私有的工具目录。从 https://github.com/mzmz2023/DoneAck.git 取得官方源码并记录提交号。已有可信副本可复用，不覆盖本地修改。检查 agent/README.md、部署脚本和启动命令后再使用。不要把工具目录或开发报告复制进待审项目。
 3. 用实际绝对路径替换下文的占位符。运行 python -I -B -X utf8 "<工具目录>/agent/deploy.py" --repo "<仓库根目录>" --format toml。对受信的 Codex 项目，把生成的 [mcp_servers.doneack] 合并到仓库的 .codex/config.toml，保留已有设置。先在仓库外备份已有配置。已有相同配置就跳过，遇到同名冲突、配置已被 Git 跟踪或仓库尚未受信时先告知我，不要覆盖或自行授信。其他客户端用 --format json 生成配置，按实际支持的项目格式接入。
 4. 如果当前 Agent 支持项目级 Skill，用 python -I -B -X utf8 "<工具目录>/agent/skill.py" --skills-dir "<仓库根目录>/.agents/skills" 安装到本项目。不要安装到用户全局。把本次新增的本机配置和技能目录精确加入该仓库本地 Git 排除规则，不隐藏任何已有受跟踪文件。若 Agent 不支持其中一种方式，使用支持的方式，并说明限制。
-5. 让 Agent 客户端加载配置并管理 stdio 子进程，不启动常驻服务。检查 doneack_status、doneack_features、doneack_structure、doneack_report、doneack_gate 是否可用。调用前四个工具，按 next_offset 翻页。如果必须重启客户端，先用 python -I -B -X utf8 "<工具目录>/run.py" -C "<仓库根目录>" report --no-open 生成报告，明确标记 MCP 尚未验证，并给出重启后的验证方法。
+5. 让 Agent 客户端加载配置并管理 stdio 子进程，不启动常驻服务。检查 doneack_status、doneack_features、doneack_structure、doneack_report、doneack_gate、doneack_history 是否可用。调用前四个工具和 doneack_history，按 next_offset 翻页。如果必须重启客户端，先用 python -I -B -X utf8 "<工具目录>/run.py" -C "<仓库根目录>" report --no-open 生成报告，明确标记 MCP 尚未验证，并给出重启后的验证方法。
 6. 从我提供的原始需求提取可观察的验收结果，保留原文依据、边界条件和例外。对照 doneack.json 检查入口、实现、测试和缺失证据。没有清单就提出含 feature、steps、source、how、links 和已核实的 unittest 完整用例名 tests 的草案，等我确认再创建。没有依据的需求或用例不要编造。按位置复查 findings 和断言减少提示，列出尚未通过的用例。不要擅自执行待审项目代码或代签回执。
 7. 返回本机报告链接、实际改动的配置、工具版本、已验证结果、待人工检查项和撤销方法。明确区分“配置已写入”“Agent 已连通”“项目已验收”。
 ~~~
@@ -129,12 +135,12 @@ Windows 解压完整目录后双击 `Start.cmd`，也可以把 Git 项目文件�
 
 | 工作区 | 可以完成的操作 |
 | --- | --- |
-| 工作台 | 打开或切换项目，拆解目录与实现、查看证据状态，进入独立人工验收 |
+| 工作台 | 打开或切换项目，拆解目录与实现、查看证据状态与返工轮次，进入复验历史或独立人工验收 |
 | 验收清单 | 添加或编辑人工、Python 测试与命令检查项，创建清单。已有清单只可另存至项目外 |
 | 任务快照 | 修改前保存任务起点，修改后选择快照与当前文件对比 |
 | 执行检查 | 选择关联项，确认后运行可信的测试或非交互命令，查看退出码和输出 |
 | 审查报告 | 从 HEAD、提交或分支生成本地报告，重新打开历史报告 |
-| 回执复核 | 选择 Git 验收回执，重新读取工作区并检查每项决定与证据 |
+| 回执复核 | 选择 Git 验收回执核对证据，导入复验历史或调整返工轮次上限 |
 
 在外部改动文件后点击「刷新」。双击列表行可查看详情或编辑清单项。离线报告会在默认浏览器打开，代码差异、截图、批注、客户页导出与返工复验都在报告中完成。历史报告保留生成时的状态。
 
@@ -157,8 +163,10 @@ python -m doneack -C ../my-app snapshot "开始修改"
 # 完成修改后，在信任的项目里执行与 AC-02 相关的测试
 python -m doneack -C ../my-app test --criterion AC-02 -s tests
 python -m doneack -C ../my-app report --base latest
-# 把收到的回执保存在目标仓库之外
+# 把收到的回执或导出的复验历史保存在目标仓库之外
 python -m doneack -C ../my-app gate ../DoneAck.review.json
+python -m doneack -C ../my-app history --import ../DoneAck.history.json
+python -m doneack -C ../my-app history --limit 5 --reason "人工确认追加 2 轮复验"
 ~~~
 
 `init` 会创建清单，已有文件不会被覆盖。`test` 和 `check` 会执行本机代码，请先确认项目和命令可信。运行 `python -m pip install .` 后可用 `doneack` 替代 `python -m doneack`。

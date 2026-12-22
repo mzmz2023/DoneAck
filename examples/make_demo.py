@@ -236,8 +236,18 @@ class TestCoupon(TestCase):
             id="demo-0.3",
             revision="DEMO-030",
             head="6a34d12b",
+            fingerprint="0" * 64,
+            planDigest="1" * 64,
             time="2026-12-19T12:00:00+09:00",
             detail="演示快照",
+            history={
+                "schema": "doneack-history/1",
+                "workspace": "demo",
+                "project": "cedar-shop",
+                "limit": 3,
+                "extensions": [],
+                "rounds": [],
+            },
         )
         for n, c in enumerate(reversed(data["checks"]), 1):
             c["time"] = c["end"] = f"2026-12-19T11:5{n}:00+09:00"

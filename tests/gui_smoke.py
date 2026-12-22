@@ -109,6 +109,8 @@ def check(root, folder):
     with patch.object(gui, "open_page") as opened:
         click("功能地图")
         assert opened.call_args.args[1] == "#features"
+        click("复验历史")
+        assert opened.call_args.args[1] == "#history"
         click("项目拆解")
         assert opened.call_args.args[1] == "#structure"
     app.show(2)
@@ -170,6 +172,8 @@ def check(root, folder):
         reply.write_text(json.dumps(payload), "utf8")
         click("选择 JSON 回执")
         see("复核通过")
+        click("导入复验历史")
+        see("已同步复验历史")
         payload["votes"]["AC-03"]["decision"] = "rework"
         reply.write_text(json.dumps(payload), "utf8")
         click("选择 JSON 回执")

@@ -26,6 +26,7 @@
   </div>
   <nav id="nav" aria-label="报告视图">
     <button id="boardTab" class="active"><span data-i="checkCircle"></span>验收清单 <span id="nCriteria"></span></button>
+    <button id="historyTab"><span data-i="clock"></span>复验历史 <span id="nHistory"></span></button>
     <button id="featureTab"><span data-i="branch"></span>功能地图</button>
     <button id="structureTab"><span data-i="folder"></span>项目拆解</button>
     <button id="diffTab"><span data-i="code"></span>代码变更 <span id="nChanges"></span></button>
@@ -34,6 +35,7 @@
     <button id="startNew">＋ 新建验收</button>
   </nav>
   <section id="board"></section>
+  <section id="historyView" aria-label="复验历史" hidden></section>
   <section id="featureMap" aria-label="功能地图" hidden>
     <div class="featureRail">
       <button id="architecture" aria-pressed="false"><span data-i="branch"></span>项目架构</button>
@@ -93,6 +95,7 @@
 <input type="file" hidden id="draftFile" accept=".json,application/json">
 <input type="file" hidden id="receive" accept=".json,application/json">
 <input type="file" hidden id="previousRound" accept=".json,application/json">
+<input type="file" hidden id="historyFile" accept=".json,application/json">
 <dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="report">DATA_JSON</script>

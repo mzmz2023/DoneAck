@@ -67,7 +67,7 @@ class AgentTests(unittest.TestCase):
             self.assertNotIn("PRIVATE-FIXTURE", p.stdout)
             responses = [json.loads(line) for line in p.stdout.splitlines()]
             self.assertEqual([r["id"] for r in responses], list(range(1, 14)))
-            self.assertEqual(len(responses[1]["result"]["tools"]), 5)
+            self.assertEqual(len(responses[1]["result"]["tools"]), 6)
             self.assertEqual(responses[2]["result"]["structuredContent"]["changed_files"], 2)
             report = Path(responses[3]["result"]["structuredContent"]["report"])
             self.assertTrue(report.is_file() and not report.is_relative_to(repo))
@@ -186,8 +186,8 @@ class AgentTests(unittest.TestCase):
                 ("tools/call", {"name": "doneack_structure", "arguments": {}}),
                 ("tools/call", {"name": "doneack_gate", "arguments": {"receipt": rejected_receipt}}),
             ])
-            # Still strictly 5 read/report/gate tools
-            self.assertEqual(len(r1[0]["result"]["tools"]), 5)
+            # Strictly 6 read/report/gate/history tools (no write/exec/sign tools)
+            self.assertEqual(len(r1[0]["result"]["tools"]), 6)
             status1 = r1[1]["result"]["structuredContent"]
             self.assertEqual(status1["criteria"][0]["status"], "failed")
             self.assertEqual(
@@ -209,6 +209,41 @@ class AgentTests(unittest.TestCase):
             self.assertTrue(any("AC-01" in b for b in gate1["blockers"]))
             # Untrusted receipt text never mutates doneack.json or workspace
             self.assertEqual(plan_path.read_text("utf8"), plan_text)
+
+            # Seed local history with limit=1 and 1 rework round + consecutive failure -> MCP doneack_history sees pause!
+            from doneack import history as hist
+            os.environ["DONEACK_HOME"] = env["DONEACK_HOME"]
+            try:
+                ev1 = core.evidence(repo)
+                doc = hist.empty_history(ev1["workspace"], repo.name, limit=1)
+                first_rnd = hist.round_from_evidence(ev1, rejected_receipt["votes"], rework=False)
+                second_rnd = hist.round_from_evidence(
+                    ev1, rejected_receipt["votes"], rework=True, parent_id=first_rnd["id"], round_id="rw-limit-1"
+                )
+                doc["rounds"] = [first_rnd, second_rnd]
+                hist.save_history(repo, doc)
+            finally:
+                if old_home is None:
+                    os.environ.pop("DONEACK_HOME", None)
+                else:
+                    os.environ["DONEACK_HOME"] = old_home
+
+            rh = mcp_batch([
+                ("tools/call", {"name": "doneack_history", "arguments": {}}),
+                ("tools/call", {"name": "doneack_history", "arguments": {"criterion": "AC-01"}}),
+                ("tools/call", {"name": "doneack_history", "arguments": {"criterion": "bad id"}}),
+                ("tools/call", {"name": "doneack_history", "arguments": {"limit": 99}}),
+            ])
+            h_all = rh[0]["result"]["structuredContent"]
+            self.assertTrue(h_all["paused"])
+            self.assertTrue(h_all["needs_intervention"])
+            self.assertEqual(h_all["rework_used"], 1)
+            self.assertEqual(h_all["rework_limit"], 1)
+            self.assertTrue(any(f["id"] == "AC-01" and f["level"] == "confirmed" for f in h_all["repeated_failures"]))
+            h_one = rh[1]["result"]["structuredContent"]
+            self.assertEqual([c["id"] for c in h_one["criteria"]], ["AC-01"])
+            self.assertTrue(rh[2]["result"]["isError"])
+            self.assertTrue(rh[3]["result"]["isError"])
 
             # Step 2: Authorized fix + re-run test
             coupons.write_text(

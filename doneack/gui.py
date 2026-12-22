@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
-from . import VERSION, acceptance, cli, core
+from . import VERSION, acceptance, cli, core, history
 
 INK, MUTED, BG, EDGE = "#182e3e", "#586e7e", "#f3f6f8", "#dce5ea"
 TEAL, MINT, NAV, WHITE = "#05755f", "#ddf5ec", "#112936", "#ffffff"
@@ -340,10 +340,17 @@ class Workspace:
         r = self.report
         info = self.card()
         button(info, "打开验收报告   →", self.generate, True, side="right")
+        button(info, "复验历史", lambda: self.generate(suffix="#history"), side="right", padx=6)
         button(info, "功能地图", lambda: self.generate(suffix="#features"), side="right", padx=6)
         button(info, "项目拆解", lambda: self.generate(suffix="#structure"), side="right", padx=9)
         label(info, r["title"], 21, INK, True, fill="x")
-        label(info, "HEAD → 工作区     ·     最近读取 " + r["time"][11:19], 13, MUTED, pady=(5, 0))
+        hist_doc = r.get("history") or history.empty_history(r["workspace"], r["project"])
+        hist_info = history.analyze(hist_doc, r)
+        hist_text = f" · 复验历史 第 {hist_info['current_round']} 轮（返工 {hist_info['rework_used']}/{hist_info['rework_limit']}）"
+        if hist_info["paused"]:
+            hist_text += " · 需人工介入"
+        label(info, "HEAD → 工作区     ·     最近读取 " + r["time"][11:19] + hist_text, 13,
+              WARN if hist_info["paused"] else MUTED, pady=(5, 0))
         stats = panel(self.body, pady=16)
         rows = r["criteria"]
         blocked = sum(x["status"] not in ("manual", "ready") for x in rows)
@@ -745,9 +752,62 @@ class Workspace:
 
             self.run("正在重新核对代码与回执…", check, display)
 
+        def sync_history():
+            path = filedialog.askopenfilename(
+                title="选择复验历史或上轮记录",
+                filetypes=[("DoneAck JSON", "*.json")],
+            )
+            if not path:
+                return
+            for widget in result.winfo_children():
+                widget.destroy()
+
+            def do_import():
+                doc = history.import_file(self.root, Path(path))
+                report = core.evidence(self.root)
+                return history.analyze(doc, report)
+
+            def done_import(info):
+                self.report["history"], _ = history.load_history(self.root)
+                label(
+                    result,
+                    f"已同步复验历史 · 共 {len(info['rounds'])} 轮（返工 {info['rework_used']}/{info['rework_limit']}）",
+                    16,
+                    WARN if info["paused"] else TEAL,
+                    True,
+                )
+                if info["stop_reasons"]:
+                    label(result, "；".join(info["stop_reasons"]), 13, WARN, pady=(6, 0))
+
+            self.run("正在校验并同步复验历史…", do_import, done_import)
+
+        def adjust_limit():
+            doc, _ = history.load_history(self.root)
+            pop = tk.Toplevel(self.window, bg=WHITE, padx=20, pady=16)
+            pop.title("调整返工轮次上限")
+            pop.transient(self.window)
+            pop.grab_set()
+            label(pop, f"当前返工上限：{doc['limit']} 轮（范围 1–20）", 14, INK, True)
+            limit_entry = field(pop, "新的返工上限", str(min(20, doc["limit"] + 1)), width=12)
+            reason_entry = field(pop, "调整说明（必填，记入历史审计）", "", width=40)
+
+            def commit():
+                raw = limit_entry.get().strip()
+                if not raw.isdigit():
+                    raise core.LensError("返工上限必须为 1 至 20 的整数。")
+                history.extend_limit(self.root, int(raw), reason_entry.get())
+                pop.destroy()
+                self.choose(self.root, self.page)
+
+            bar = panel(pop, pady=(14, 0))
+            button(bar, "确认调整", commit, True, side="right")
+            button(bar, "取消", pop.destroy, side="right", padx=8)
+
         button(actions, "选择 JSON 回执", verify, True)
-        button(actions, "打开审查报告", lambda: self.show(4), padx=12)
-        label(result, "请选择从验收页下载的回执。独立人工验收请在原页面导入。", 14, MUTED, pady=14)
+        button(actions, "导入复验历史", sync_history, padx=10)
+        button(actions, "调整返工上限", adjust_limit, padx=4)
+        button(actions, "打开审查报告", lambda: self.show(4), padx=10)
+        label(result, "请选择从验收页下载的回执，或导入浏览器导出的复验历史以同步至本机。", 14, MUTED, pady=14)
 
 
 def launch(repo=None):

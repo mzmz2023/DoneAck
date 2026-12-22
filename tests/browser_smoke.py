@@ -842,6 +842,210 @@ def round_comparison(browser, folder):
     print("PASS · v0.5 round comparison preview, filters, alerts, cancel/idempotency, privacy and gate")
 
 
+def multi_round_history(browser, folder):
+    """Cover Stage 3 multi-round history, repeat-failure detection, rework limit pause/extension, privacy, and mobile."""
+    repo = folder / "多轮历史"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "tests").mkdir()
+    coupons = repo / "coupons.py"
+    coupons.write_text("def discount(s, r):\n    return s * r // 100\n", "utf8")
+    (repo / "tests/test_coupons.py").write_text(
+        "import unittest\n"
+        "from coupons import discount\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_neg(self):\n"
+        "        self.assertEqual(discount(10000, -10), 0)\n",
+        "utf8",
+    )
+    plan = {
+        "title": "多轮复验项目",
+        "criteria": [
+            {
+                "id": "AC-01",
+                "title": "负折扣保护",
+                "kind": "unittest",
+                "tests": ["test_coupons.T.test_neg"],
+            },
+            {
+                "id": "AC-02",
+                "title": "人工核对明细",
+                "kind": "manual",
+            },
+        ],
+    }
+    (repo / "doneack.json").write_text(json.dumps(plan, ensure_ascii=False), "utf8")
+
+    def cli(*args, code=0):
+        p = subprocess.run(
+            [sys.executable, "-m", "doneack", "-C", str(repo), *args],
+            env=dict(os.environ, DONEACK_HOME=str(folder / "private-hist")),
+            capture_output=True,
+            encoding="utf8",
+        )
+        assert p.returncode == code, (p.stdout, p.stderr)
+        return p.stdout
+
+    # Set rework limit to 1 via CLI so we can test limit pause & human extension quickly
+    cli("history", "--limit", "1", "--reason", "测试限制 1 轮返工")
+    cli("test", "--criterion", "AC-01", "-s", "tests", code=1)
+
+    page = browser.new_page(viewport={"width": 1360, "height": 850})
+    page.set_default_timeout(5000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def open_report(name):
+        out = folder / name
+        cli("report", "--no-open", "-o", str(out))
+        page.goto(out.as_uri())
+        return out
+
+    # Round 1: reject AC-01 and AC-02, save round 1 & export history
+    open_report("h-r1.html")
+    page.fill("#reason", "PRIVATE-HIST-R1 负折扣失败")
+    page.click("#reject")
+    page.click('[data-item="1"]')
+    page.fill("#reason", "PRIVATE-MANUAL-R1 人工退回第一轮")
+    page.click("#reject")
+    page.click("#moreOps")
+    r1_round = folder / "h-r1.round.json"
+    download(page, "#saveRound", r1_round)
+    r1_hist = folder / "h-r1.history.json"
+    download(page, "#exportHistory", r1_hist)
+    page.click("#close")
+    # Sync R1 history into Python store so new report carries it
+    cli("history", "--import", str(r1_hist))
+
+    # Reload does NOT increase rework count (still 0/1)
+    page.reload()
+    expect(page.locator("#nHistory")).to_have_text("0/1")
+
+    # Round 2 (rework #1): still failing same test -> repeat failure detected + limit 1/1 reached!
+    coupons.write_text("def discount(s, r):\n    return s * r // 100  # untouched fix\n", "utf8")
+    cli("test", "--criterion", "AC-01", "-s", "tests", code=1)
+    open_report("h-r2.html")
+    # Preview & cancel -> does NOT add a rework round!
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r1_round)
+    page.get_by_text("取消", exact=True).click()
+    expect(page.locator("#nHistory")).to_have_text("0/1")
+    # Now confirm start re-verification -> rework round 1/1
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r1_round)
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#nHistory")).to_have_text("1/1")
+    expect(page.locator("#boardPauseBanner")).to_be_visible()
+    # Reject AC-02 a second time (consecutive manual rejection)
+    page.click('[data-item="1"]')
+    page.fill("#observed", "R2 草稿观察")
+    page.fill("#reason", "PRIVATE-MANUAL-R2 人工退回第二轮")
+    page.click("#reject")
+
+    # Check History view: pause banner, timeline, all 7 filters, per-item tracking, mobile layout
+    page.click("#historyTab")
+    expect(page.locator("#historyPauseBanner")).to_be_visible()
+    expect(page.locator("#historyView")).to_contain_text("确认重复失败")
+    expect(page.locator("#historyView")).to_contain_text("test_coupons.T.test_neg")
+    page.click('[data-hfilter="repeat_failed"]')
+    expect(page.locator("#historyList .historyItem")).to_have_count(2)
+    page.click('[data-hid="AC-02"]')
+    expect(page.locator("#historyDetail")).to_contain_text("连续人工退回：2 轮")
+    page.click('[data-hfilter="all"]')
+
+    # Corrupt & other-workspace history imports rejected without erasing existing draft!
+    r2_hist = folder / "h-r2.history.json"
+    download(page, "#histExport", r2_hist)
+    raw_h = json.loads(r2_hist.read_text("utf8"))
+    bad_ws_h = folder / "bad-ws.history.json"
+    bad_ws_h.write_text(json.dumps({**raw_h, "workspace": "other-ws"}), "utf8")
+    corrupt_h = folder / "corrupt.history.json"
+    corrupt_h.write_text("{corrupt", "utf8")
+    page.set_input_files("#historyFile", bad_ws_h)
+    page.set_input_files("#historyFile", corrupt_h)
+    # Re-importing same history is idempotent (still 1/1)
+    page.set_input_files("#historyFile", r2_hist)
+    expect(page.locator("#nHistory")).to_have_text("1/1")
+    # Mobile 375px zero horizontal overflow on #historyView
+    page.set_viewport_size({"width": 375, "height": 812})
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.set_viewport_size({"width": 1360, "height": 850})
+    # Existing board draft preserved intact
+    page.click("#boardTab")
+    page.click('[data-item="1"]')
+    expect(page.locator("#observed")).to_have_value("R2 草稿观察")
+
+    # Save R2 round & sync R2 history into Python
+    page.click("#moreOps")
+    r2_round = folder / "h-r2.round.json"
+    download(page, "#saveRound", r2_round)
+    page.click("#close")
+    cli("history", "--import", str(r2_hist))
+
+    # Round 3: Fix code & pass test -> evidence ready, awaiting human!
+    # Rework limit 1/1 blocks starting a new rework round until explicitly extended!
+    coupons.write_text("def discount(s, r):\n    return 0 if r <= 0 else s * r // 100\n", "utf8")
+    cli("test", "--criterion", "AC-01", "-s", "tests", code=0)
+    open_report("h-r3.html")
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r2_round)
+    expect(page.locator("#roundLimitBlocked")).to_be_visible()
+    page.get_by_text("前往复验历史授权 →", exact=True).click()
+    expect(page.locator("#historyView")).to_be_visible()
+    # Explicitly extend limit to 3 with traceable reason
+    page.click("#histLimit")
+    page.fill("#newLimit", "3")
+    page.fill("#extendReason", "PRIVATE-EXTEND-REASON 人工授权追加复验")
+    page.get_by_text("确认调整", exact=True).click()
+    expect(page.locator("#nHistory")).to_have_text("1/3")
+    expect(page.locator("#historyView")).to_contain_text("PRIVATE-EXTEND-REASON")
+
+    # Now start rework round 2/3 succeeds!
+    page.click("#boardTab")
+    page.click("#moreOps")
+    page.set_input_files("#previousRound", r2_round)
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#nHistory")).to_have_text("2/3")
+    expect(page.locator(".scoreTop b")).to_have_text("0 / 2")
+
+    # Export client acceptance page -> ZERO internal history, stop reasons, or extension reasons!
+    page.click("#share")
+    c_path = folder / "h-r3-client.html"
+    c_html = download(page, "#actions button:last-child", c_path)
+    for secret in [
+        "PRIVATE-HIST-R1",
+        "PRIVATE-MANUAL-R1",
+        "PRIVATE-MANUAL-R2",
+        "PRIVATE-EXTEND-REASON",
+        "doneack-history/1",
+        "historyPauseBanner",
+        "已达到连续返工上限",
+    ]:
+        assert secret not in c_html, secret
+
+    # Human signs off all criteria on client page -> gate passes (0)!
+    cp = browser.new_page()
+    cp.goto(c_path.as_uri())
+    for i in range(2):
+        cp.locator("textarea").nth(i).fill("全部验证通过")
+        cp.locator(".accepted").nth(i).click()
+    final_receipt = folder / "h-r3-receipt.json"
+    download(cp, "#download", final_receipt)
+    cp.close()
+    cli("gate", str(final_receipt), code=0)
+
+    # Independent manual mode hides #historyTab and continues working cleanly
+    page.click("#startNew")
+    page.fill("#job", "独立手工检查")
+    page.fill("#lines", "检查页面按钮")
+    page.get_by_role("button", name="开始验收").click()
+    expect(page.locator("#historyTab")).to_be_hidden()
+
+    assert not errors, errors
+    page.close()
+    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, privacy and mobile")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp, sync_playwright() as engine:
         browser = engine.chromium.launch(
@@ -851,5 +1055,6 @@ if __name__ == "__main__":
             check(browser, Path(temp))
             git_rounds(browser, Path(temp))
             round_comparison(browser, Path(temp))
+            multi_round_history(browser, Path(temp))
         finally:
             browser.close()

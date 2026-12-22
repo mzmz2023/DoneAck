@@ -8,7 +8,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import VERSION, core, acceptance
+from . import VERSION, core, acceptance, history
 
 
 def render(report):
@@ -21,7 +21,7 @@ def render(report):
         "/*SCRIPT*/",
         "\n".join(
             (folder / name).read_text(encoding="utf8")
-            for name in ["report.js", "features.js", "board.js"]
+            for name in ["report.js", "features.js", "history.js", "board.js"]
         ),
     )
     source = source.replace(
@@ -211,6 +211,14 @@ def main(args=None):
         "gate", help="复核本机项目与人工验收回执，输出 JSON，未通过返回 1"
     )
     gate.add_argument("receipt", nargs="?", type=Path)
+    hist = sub.add_parser(
+        "history", help="查看、导入、导出本机复验历史或调整返工轮次上限"
+    )
+    hist.add_argument("--import", dest="import_path", type=Path, help="导入 .history.json / .round.json / .review.json")
+    hist.add_argument("--export", dest="export_path", type=Path, help="导出本机历史到项目外路径")
+    hist.add_argument("--limit", type=int, help="设置或延长连续返工上限（1-20）")
+    hist.add_argument("--reason", default="", help="调整上限时的可追溯说明")
+    hist.add_argument("--criterion", default="", help="仅查看指定验收编号的历史摘要")
     c.add_argument("cmd", nargs=argparse.REMAINDER)
     a = parser.parse_args(args)
     try:
@@ -222,6 +230,32 @@ def main(args=None):
         root = core.repo_root(a.repo or ".")
         if a.action == "init":
             print(acceptance.init_plan(root))
+        elif a.action == "history":
+            if a.import_path:
+                history.import_file(root, a.import_path.resolve())
+            if a.limit is not None:
+                history.extend_limit(root, a.limit, a.reason)
+            if a.export_path:
+                target = a.export_path.resolve()
+                if (
+                    target.is_relative_to(root)
+                    or target.suffix.lower() != ".json"
+                    or target.exists()
+                    or target.is_symlink()
+                ):
+                    raise core.LensError("请指定项目外尚不存在的 .json 路径导出复验历史。")
+                doc, _ = history.load_history(root)
+                core.write_json(target, doc)
+            doc, warning = history.load_history(root)
+            summary = history.analyze(doc, core.evidence(root))
+            if warning:
+                summary["warning"] = warning
+            if a.criterion:
+                if not acceptance.ID.fullmatch(a.criterion):
+                    raise core.LensError("验收编号格式无效。")
+                summary["criteria"] = [c for c in summary["criteria"] if c["id"] == a.criterion]
+                summary["repeated_failures"] = [r for r in summary["repeated_failures"] if r["id"] == a.criterion]
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
         elif a.action == "gate":
             result = acceptance.evaluate(
                 core.evidence(root),

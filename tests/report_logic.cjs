@@ -11,7 +11,7 @@ const raw = page.match(/id="report">([\s\S]*?)<\/script>/)[1];
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 assert.equal(
   script.trim(),
-  ["report.js", "features.js", "board.js"]
+  ["report.js", "features.js", "history.js", "board.js"]
     .map((name) =>
       fs.readFileSync(path.resolve(__dirname, "../doneack/", name), "utf8"),
     )
@@ -425,9 +425,161 @@ const customTask = run("reworkTask(__rwCustom)");
 assert.match(customTask, /独立验收模式/);
 assert.doesNotMatch(customTask, /doneack_structure/);
 
+// v0.5 Stage 3: multi-round history, lifecycle, repeat-failure detection, and bounded rework tests
+const wsH = "ws-history-1";
+const kA = "a".repeat(64), kB = "b".repeat(64), kC = "c".repeat(64), kD = "d".repeat(64);
+context.__hBase = run(`emptyHistory("${wsH}", "shop", 2)`);
+context.__hR1 = {
+  id: "rnd-1",
+  seq: 1,
+  rework: false,
+  parentId: null,
+  createdAt: "2026-12-22T10:00:00Z",
+  source: "report",
+  revision: "rev-1",
+  head: "1111aaaa",
+  branch: "main",
+  fingerprint: kA,
+  planDigest: kB,
+  planTitle: "订单验收",
+  outcome: "rework_requested",
+  pendingIssues: 2,
+  diff: { added: [], removed: [], changed: [], evidenceChanged: [], reusable: [] },
+  criteria: [
+    {
+      id: "AC-01",
+      title: "负折扣保护",
+      kind: "unittest",
+      evidenceKey: kA,
+      evidenceStatus: "failed",
+      decision: "rework",
+      reason: "负折扣失败",
+      unmet: ["test_c.T.test_neg"],
+      failedCases: ["test_c.T.test_neg"],
+      exitCode: 1,
+      failureSummary: "failed",
+    },
+    {
+      id: "AC-02",
+      title: "展示运费",
+      kind: "manual",
+      evidenceKey: kB,
+      evidenceStatus: "manual",
+      decision: "accepted",
+      reason: "第一轮人工接受",
+      unmet: [],
+      failedCases: [],
+      exitCode: null,
+      failureSummary: "",
+    },
+    {
+      id: "AC-03",
+      title: "已移除退回项",
+      kind: "manual",
+      evidenceKey: kC,
+      evidenceStatus: "manual",
+      decision: "rework",
+      reason: "不能被删掉当修复",
+      unmet: [],
+      failedCases: [],
+      exitCode: null,
+      failureSummary: "",
+    },
+  ],
+};
+context.__hR2 = {
+  ...context.__hR1,
+  id: "rw-1",
+  seq: 2,
+  rework: true,
+  parentId: "rnd-1",
+  revision: "rev-2",
+  criteria: [
+    { ...context.__hR1.criteria[0], evidenceKey: kC, decision: "rework", reason: "再次失败" },
+    { ...context.__hR1.criteria[1], evidenceKey: kD, decision: "pending", reason: "" },
+  ],
+};
+context.__hDoc = { ...context.__hBase, limit: 1, rounds: [context.__hR1, context.__hR2] };
+const mergedH = run(`mergeHistory(__hDoc, __hDoc, "${wsH}")`);
+assert.equal(mergedH.rounds.length, 2); // idempotent merge!
+// Wrong workspace and duplicate round IDs rejected
+assert.throws(() => run('validateHistory(__hDoc, "other-ws")'), /本仓库/);
+context.__hDup = { ...context.__hDoc, rounds: [context.__hR1, context.__hR1] };
+assert.throws(() => run(`validateHistory(__hDup, "${wsH}")`), /重复的轮次/);
+
+// Live analysis: AC-01 confirmed repeat failure, AC-02 NOT auto-accepted from R1, AC-03 removed_or_changed, paused due to limit=1
+context.__hLive = {
+  workspace: wsH,
+  revision: "rev-3",
+  time: "2026-12-22T12:00:00Z",
+  criteria: [
+    {
+      id: "AC-01",
+      title: "负折扣保护",
+      kind: "unittest",
+      status: "failed",
+      evidenceKey: kD,
+      unmet: ["test_c.T.test_neg"],
+      result: { code: 1, cases: { "test_c.T.test_neg": "failed" } },
+    },
+    {
+      id: "AC-02",
+      title: "展示运费",
+      kind: "manual",
+      status: "manual",
+      evidenceKey: kD,
+    },
+    {
+      id: "AC-04",
+      title: "构建通过等待确认",
+      kind: "command",
+      status: "ready",
+      evidenceKey: kA,
+      result: { code: 0 },
+    },
+  ],
+};
+const hInfo = run("analyzeHistory(__hDoc, __hLive, {})");
+assert.equal(hInfo.paused, true);
+assert.equal(hInfo.reworkUsed, 1);
+assert.equal(hInfo.reworkLimit, 1);
+const hMap = Object.fromEntries(hInfo.criteria.map((c) => [c.id, c]));
+assert.equal(hMap["AC-01"].lifecycle, "repeat_failed");
+assert.equal(hMap["AC-01"].repeatLevel, "confirmed");
+assert.equal(hMap["AC-02"].decisionStatus, "pending"); // historical accept NEVER inherited!
+assert.notEqual(hMap["AC-02"].lifecycle, "accepted");
+assert.equal(hMap["AC-03"].lifecycle, "removed_or_changed");
+assert.equal(hMap["AC-04"].lifecycle, "passed_awaiting_human"); // test pass != accepted!
+assert.equal(run('filterHistoryCriteria(analyzeHistory(__hDoc, __hLive, {}).criteria, "repeat_failed").map(c => c.id).join(",")'), "AC-01");
+assert.equal(run('filterHistoryCriteria(analyzeHistory(__hDoc, __hLive, {}).criteria, "removed_or_changed").map(c => c.id).join(",")'), "AC-03");
+assert.equal(run('filterHistoryCriteria(analyzeHistory(__hDoc, __hLive, {}).criteria, "awaiting_human").map(c => c.id).join(",")'), "AC-02,AC-04");
+
+// Different failed test cases must NOT be merged as confirmed same root cause
+context.__diffFailEntries = [
+  { id: "AC-01", title: "测试", kind: "unittest", evidenceKey: kA, evidenceStatus: "failed", decision: "rework", failedCases: ["t.A.test_one"], unmet: ["t.A.test_one"], exitCode: 1 },
+  { id: "AC-01", title: "测试", kind: "unittest", evidenceKey: kB, evidenceStatus: "failed", decision: "pending", failedCases: ["t.A.test_two"], unmet: ["t.A.test_two"], exitCode: 1 },
+];
+const diffRepeat = run(`detectRepeatFailure(__diffFailEntries, "${wsH}")`);
+assert.equal(diffRepeat.level, "suspected");
+assert.equal(diffRepeat.kind, "different_test_failed");
+
+// Bounded rework limit blocks new rework round until explicitly extended
+assert.equal(run('canStartReworkRound(__hDoc, "rw-1", "rev-3").allowed'), false);
+assert.equal(run('canStartReworkRound(__hDoc, "rnd-1", "rev-2").duplicate'), true);
+const extended = run(`applyHistoryExtension(__hDoc, 3, "人工授权追加 2 轮", "${wsH}", "2026-12-22T12:10:00Z")`);
+assert.equal(extended.limit, 3);
+assert.equal(extended.extensions.length, 1);
+context.__hExtended = extended;
+assert.equal(run('canStartReworkRound(__hExtended, "rw-1", "rev-3").allowed'), true);
+
+// Paused history surfaces warning inside Agent rework task
+context.__rwPaused = { ...context.__rwInput, historySummary: hInfo };
+assert.match(run("reworkTask(__rwPaused)"), /已触发人工介入暂停条件/);
+assert.match(run("reworkTask(__rwPaused)"), /doneack_history/);
+
 run("files.length=0;state.done=[];refresh()");
 assert.equal(e.target.hidden, true);
 assert.match(e.empty.innerHTML, /没有可见差异/);
 console.log(
-  "OK · sample, evidence, diff modes, review, notes, filtering, Markdown, HTML escaping, round compare, rework task and empty state",
+  "OK · sample, evidence, diff modes, review, notes, filtering, Markdown, HTML escaping, round compare, rework task, multi-round history and empty state",
 );

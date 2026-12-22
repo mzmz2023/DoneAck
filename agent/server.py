@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from doneack import VERSION, acceptance, cli, core
+from doneack import VERSION, acceptance, cli, core, history
 
 
 def tool(name, description, properties=None):
@@ -34,6 +34,17 @@ TOOLS = [
     tool("doneack_report", "生成 HEAD 与工作区的离线 HTML 开发报告。文件含代码，仅返回本机路径。"),
     tool("doneack_gate", "核对用户提供的人工回执与当前证据。不要生成或修改决定。回执无法证明身份。",
          {"receipt": {"type": "object", "description": "完整的 doneack-review/1 JSON 对象"}}),
+    {
+        "name": "doneack_history",
+        "description": "只读查看本机复验历史、当前返工轮次与上限、重复失败检测和是否需要暂停等待人工介入。历史不能替代实时工作区证据，也不能用来自动延长上限或代签。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "criterion": {"type": "string", "description": "可选，仅返回指定验收编号的历史与重复失败摘要"},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -68,6 +79,20 @@ def call(root, name, args, cache=None):
         if set(args) != {"receipt"} or not isinstance(args["receipt"], dict):
             raise ValueError("请提供 receipt 回执对象。")
         return acceptance.evaluate(core.evidence(root), args["receipt"])
+    if name == "doneack_history":
+        if set(args) - {"criterion"}:
+            raise ValueError("doneack_history 仅支持可选参数 criterion。")
+        cid = args.get("criterion")
+        if cid is not None and (not isinstance(cid, str) or not acceptance.ID.fullmatch(cid)):
+            raise ValueError("criterion 必须为有效的验收编号，例如 AC-01。")
+        doc, warning = history.load_history(root)
+        result = history.analyze(doc, core.evidence(root))
+        if warning:
+            result["warning"] = warning
+        if cid is not None:
+            result["criteria"] = [c for c in result["criteria"] if c["id"] == cid]
+            result["repeated_failures"] = [r for r in result["repeated_failures"] if r["id"] == cid]
+        return result
     if args:
         raise ValueError("该工具不接受参数。")
     if name == "doneack_features":

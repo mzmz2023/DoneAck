@@ -2175,11 +2175,252 @@ dialog.comparing {
 .handoffTabs {
   margin-bottom: 12px;
 }
+/* Multi-round history view (private report only) */
+#historyView {
+  display: grid;
+  gap: 16px;
+}
+.historyAlert {
+  padding: 15px 18px;
+  border-radius: 12px;
+  background: #fff3ec;
+  border: 1px solid #f0c2ab;
+  color: #9b3d1a;
+  overflow-wrap: anywhere;
+}
+.historyAlert h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: #8f3212;
+}
+.historyAlert p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.historyAlertList {
+  margin: 8px 0 12px;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.historyActions,
+.historyBar,
+.historyDetailHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.historyBar {
+  padding: 12px 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.historyBar small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.historyOverview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.historyCard {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px 15px;
+  display: grid;
+  gap: 4px;
+}
+.historyCard small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.historyCard b {
+  font-size: 17px;
+  color: var(--ink);
+}
+.historyPanel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 16px 18px;
+  overflow-wrap: anywhere;
+}
+.historyPanel h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.timelineItem {
+  border: 1px solid #e4ebef;
+  border-radius: 9px;
+  padding: 10px 13px;
+  margin-bottom: 8px;
+  background: #fbfdfe;
+}
+.timelineItem summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.timelineItem summary small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.timelineMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 0 6px;
+}
+.timelineDiff {
+  font-size: 12.5px;
+  color: #36566f;
+  margin: 4px 0 8px;
+}
+.timelineCriteria {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.timelineRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: white;
+  border: 1px solid #edf2f5;
+  font-size: 12.5px;
+}
+.timelineRow p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+#historyFilters {
+  margin-bottom: 12px;
+}
+.historyGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 34%) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+#historyList {
+  display: grid;
+  gap: 6px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.historyItem {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  white-space: normal;
+  justify-items: start;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fbfdfe;
+  overflow-wrap: anywhere;
+}
+.historyItem > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.historyItem.current {
+  border-color: var(--teal);
+  background: #ebf8f3;
+}
+.historyItem b {
+  font-size: 13.5px;
+}
+.historyItem small {
+  color: var(--muted);
+  font-size: 12px;
+}
+#historyDetail {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 15px 17px;
+  background: #fcfdfe;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#historyDetail h4 {
+  margin: 10px 0 8px;
+  font-size: 16px;
+}
+.historyTrack {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.trackRow {
+  border: 1px solid #e4ebef;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: white;
+}
+.pill.lc-accepted {
+  color: #056b54;
+  background: #d5f2e7;
+}
+.pill.lc-passed_awaiting_human {
+  color: #205c84;
+  background: #e5f2fb;
+}
+.pill.lc-changed_awaiting_reverify,
+.pill.lc-unverified {
+  color: #825918;
+  background: #fff3d6;
+}
+.pill.lc-repeat_failed,
+.pill.lc-rework_returned,
+.pill.lc-blocked,
+.pill.lc-removed_or_changed {
+  color: #aa461e;
+  background: #fff0e7;
+}
+#newLimit {
+  display: block;
+  width: 120px;
+  padding: 7px 10px;
+  margin: 6px 0 12px;
+  border: 1px solid #d3dce3;
+  border-radius: 7px;
+}
+#extendError {
+  color: #a53226;
+  font-size: 13px;
+}
 @media (max-width: 760px) {
   .roundBanner {
     padding: 12px 14px;
   }
   .roundRow {
     padding: 11px 12px;
+  }
+  .historyGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #historyList {
+    max-height: 220px;
+  }
+  .historyPanel,
+  #historyDetail {
+    padding: 12px;
   }
 }
