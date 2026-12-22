@@ -252,6 +252,26 @@ def check(browser, folder):
     assert "待处理数据" in rework_md and "def coupon_discount" not in rework_md
     page.click("#actions button:last-child")
     expect(page.locator("#reworkFeedback")).to_contain_text("复制")
+    # A delayed clipboard rejection must not copy a selection from another dialog.
+    page.evaluate("""() => {
+        window.copyFallbacks = 0;
+        const original = document.execCommand;
+        document.execCommand = () => { copyFallbacks++; return true; };
+        Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+            writeText: () => new Promise((_, reject) => window.failWrite = reject)
+        }});
+        window.lateCopy = document.querySelector('#actions button:last-child').onclick();
+        window.finishCopy = async () => {
+            failWrite(new Error('cancel'));
+            await lateCopy;
+            delete navigator.clipboard;
+            document.execCommand = original;
+            return copyFallbacks;
+        };
+    }""")
+    page.click("#close")
+    page.click("#handoff")
+    assert page.evaluate("finishCopy()") == 0
     page.click("#close")
     page.fill("#observed", "改过的说明")
     page.click("#moreOps")
@@ -794,9 +814,14 @@ def round_comparison(browser, folder):
         saved.roundCompare.counts.returned = '<i id="badMetric">99</i>';
         saved.roundCompare.alerts = [null];
         saved.roundCompare.reverifyIds = {};
+        saved.roundCompare.rows.forEach(row => row.returnedAlert = false);
         localStorage.setItem(key, JSON.stringify(saved));
     }""")
     page.reload()
+    page.click("#handoff")
+    page.click("#tabRework")
+    expect(page.locator("#reworkDraft")).to_have_value(re.compile("PRIVATE-RETURN-REMOVED"))
+    page.click("#close")
     page.click("#openCompare")
     expect(page.locator("#badMetric")).to_have_count(0)
     expect(page.locator("#modal .roundAlert")).to_contain_text("PRIVATE-RETURN-REMOVED")

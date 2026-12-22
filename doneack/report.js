@@ -423,6 +423,8 @@ async function copy(s, source) {
   try {
     await navigator.clipboard.writeText(s);
   } catch {
+    if (source && (!source.isConnected || !modal.open || source.closest("[hidden]") || source.value !== s))
+      return false;
     const area = source || document.createElement("textarea");
     if (!source) {
       area.value = s;

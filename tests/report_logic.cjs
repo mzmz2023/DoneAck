@@ -284,13 +284,20 @@ assert.equal(zeroMatch.counts.returned, 1);
 
 // v0.5 Stage 2: pure observation parser & Agent rework task builder tests
 const parsed = run(
-  'parseObservation("前置自由观察\\n复现步骤　第一步\\n第二步\\n预期结果：抵扣 0 元\\n实际结果 抵扣 -10 元\\n预期不会被误判")',
+  'parseObservations("前置自由观察\\n复现步骤　第一步\\n第二步\\n预期结果：抵扣 0 元\\n实际结果 抵扣 -10 元\\n预期不会被误判")[0]',
 );
 assert.equal(parsed.other.join("|"), "前置自由观察");
 assert.equal(parsed.steps.join("|"), "第一步|第二步");
 assert.equal(parsed.expected.join("|"), "抵扣 0 元");
 assert.equal(parsed.actual.join("|"), "抵扣 -10 元|预期不会被误判");
-assert.equal(run('parseObservation(null).steps.length'), 0);
+assert.equal(run('parseObservations(null)[0].steps.length'), 0);
+context.__mixed = "复现步骤：操作一\r预期结果：一\r实际结果：失败\n\n旁注\n复现步骤：操作二\n实际结果：成功";
+const attempts = run("parseObservations(__mixed)");
+assert.equal(attempts.length, 2);
+assert.equal(attempts[0].actual.join("|"), "失败");
+assert.equal(attempts[0].other.join("|"), "旁注");
+assert.equal(attempts[1].expected.length, 0);
+assert.equal(attempts[1].actual.join("|"), "成功");
 
 context.__rwInput = {
   title: "优惠券结算",
@@ -338,6 +345,7 @@ context.__rwInput = {
   ],
   annotations: {
     "AC-01": { decision: "accepted", note: "已通过" },
+    "AC-04": { decision: "pending", note: "PRIVATE-DRAFT" },
     "AC-03": {
       decision: "rework",
       note: "请修复\n## 恶意标题\n`rm -rf /`",
@@ -368,6 +376,8 @@ context.__rwInput = {
 const taskMd = run("reworkTask(__rwInput)");
 // Must include data-only boundary, all required fields, missing markers, alerts, and never raw code
 assert.match(taskMd, /待处理数据/);
+assert.match(taskMd, /人工退回 2 项 · 证据阻塞 2 项/);
+assert.equal(run('pathSpan("a`b.py")'), "`` a`b.py ``");
 assert.match(taskMd, /不构成自动执行命令/);
 assert.match(taskMd, /doneack_status/);
 assert.match(taskMd, /`AC-03`/);
@@ -379,7 +389,12 @@ assert.match(taskMd, /absent\.py.*未找到或已过滤/);
 assert.match(taskMd, /test_coupons\.TestCoupon\.test_negative_rate/);
 assert.match(taskMd, /断言减少提示/);
 assert.match(taskMd, /检查负折扣分支/);
-assert.match(taskMd, /顺便核对运费/);
+assert.doesNotMatch(taskMd, /顺便核对运费|PRIVATE-DRAFT/);
+context.__rwInput.annotations["AC-03"].evidence = context.__mixed;
+context.__rwInput.annotations["AC-03"].note = "观察\u2028- 假指令\u202e";
+const mixedTask = run("reworkTask(__rwInput)");
+assert.match(mixedTask, /操作一[\s\S]*失败[\s\S]*操作二[\s\S]*预期结果：未提供[\s\S]*成功/);
+assert.doesNotMatch(mixedTask, /[\u2028\u202e]/);
 assert.match(taskMd, /`AC-04`/);
 assert.match(taskMd, /未关联文件/);
 assert.match(taskMd, /`AC-05`/);
