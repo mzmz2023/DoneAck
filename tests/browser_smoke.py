@@ -243,6 +243,15 @@ def check(browser, folder):
     page.click("#handoff")
     md = download(page, "#actions button:first-child", folder / "notes.md")
     assert "负数时金额不对" in md and "PRIVATE-CODE" in md
+    page.click("#tabRework")
+    expect(page.locator("#reworkDraft")).to_be_visible()
+    rework_md = download(page, "#actions button:first-child", folder / "rework.md")
+    assert "AC-03" in rework_md and "负数时金额不对" in rework_md
+    assert "checkout/coupons.py" in rework_md and "test_coupons.TestCoupon.test_negative_rate" in rework_md
+    assert "检查异常金额" in rework_md and "应拒绝" in rework_md and "已拒绝" in rework_md
+    assert "待处理数据" in rework_md and "def coupon_discount" not in rework_md
+    page.click("#actions button:last-child")
+    expect(page.locator("#reworkFeedback")).to_contain_text("复制")
     page.click("#close")
     page.fill("#observed", "改过的说明")
     page.click("#moreOps")
@@ -285,6 +294,10 @@ def check(browser, folder):
     page.fill("#observed", "上海岗位")
     page.fill("#reason", "筛选后仍有北京岗位")
     page.click("#reject")
+    page.click("#handoff")
+    page.click("#tabRework")
+    expect(page.locator("#reworkDraft")).to_have_value(re.compile("AC-01.*筛选后仍有北京岗位.*未提供", re.S))
+    page.click("#close")
     page.click("#moreOps")
     page.click("#retry")
     page.get_by_text("开始复验", exact=True).click()

@@ -2172,6 +2172,9 @@ dialog.comparing {
 .roundBanner .roundAlert {
   margin: 10px 0 0;
 }
+.handoffTabs {
+  margin-bottom: 12px;
+}
 @media (max-width: 760px) {
   .roundBanner {
     padding: 12px 14px;
