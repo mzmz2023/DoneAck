@@ -3719,7 +3719,7 @@ function renderBoard() {
     $("setup").onclick = () => newBoard(true);
     return;
   }
-  const hasRound = hasRoundCompare();
+  const hasRound = !custom && Boolean(state.roundCompare);
   const hasReturned = !custom && (hasRound || all.some((r) => ann(r).previous));
   if (!hasReturned && (view === "returned" || view === "reverify")) view = "all";
   const reverifySet = new Set(hasRound ? state.roundCompare.reverifyIds || [] : []);
@@ -4144,8 +4144,9 @@ const roundChangeLabels = {
   unknown: "无法判断",
 };
 
-function validEvidenceKey(value) {
-  return typeof value === "string" && value.trim().length > 0;
+function validEvidenceKey(value, workspace) {
+  return typeof value === "string" && (/^[0-9a-f]{64}$/.test(value) ||
+    (workspace === "demo" && /^demo-evidence-\d+$/.test(value)));
 }
 
 function roundStatusLabel(r) {
@@ -4230,11 +4231,11 @@ function validateRound(saved, workspace) {
     if (
       typeof title !== "string" ||
       !title.trim() ||
-      title.length > 300 ||
+      [...title.trim()].length > 300 ||
       /[\x00-\x1f\x7f]/.test(title) ||
       typeof kind !== "string" ||
       !Object.hasOwn(criterionKinds, kind) ||
-      (key !== undefined && key !== null && (typeof key !== "string" || key.length > 128)) ||
+      (key != null && key !== "" && !validEvidenceKey(key, workspace)) ||
       typeof previous !== "string" ||
       previous.length > 1600 ||
       typeof evidence !== "string" ||
@@ -4263,7 +4264,6 @@ function compareRounds(saved, currentCriteria, workspace) {
   const currentIds = new Set(currentCriteria.map((r) => r.id));
   const rows = [];
   const annotations = {};
-  let matched = 0;
 
   currentCriteria.forEach((r, idx) => {
     const old = oldById.get(r.id);
@@ -4329,8 +4329,7 @@ function compareRounds(saved, currentCriteria, workspace) {
       return;
     }
 
-    matched += 1;
-    const keysPresent = validEvidenceKey(r.evidenceKey) && validEvidenceKey(old.key);
+    const keysPresent = validEvidenceKey(r.evidenceKey, workspace) && validEvidenceKey(old.key, workspace);
     let change;
     let canReuse = false;
     let keepState;
@@ -4422,11 +4421,15 @@ function compareRounds(saved, currentCriteria, workspace) {
     });
   }
 
+  return { ...roundSummary(rows), annotations };
+}
+
+function roundSummary(rows) {
   const alerts = rows.filter((row) => row.returnedAlert);
   const countOf = (type) => rows.filter((row) => row.change === type).length;
   const counts = {
     total: rows.length,
-    matched,
+    matched: rows.length - countOf("added") - countOf("changed") - countOf("removed"),
     reusable: countOf("reusable"),
     evidenceChanged: countOf("evidence_changed"),
     changed: countOf("changed"),
@@ -4442,7 +4445,7 @@ function compareRounds(saved, currentCriteria, workspace) {
   const reverifyIds = rows
     .filter((row) => row.currentIndex >= 0 && row.needsReverify)
     .map((row) => row.id);
-  return { rows, annotations, alerts, counts, reverifyIds };
+  return { rows, alerts, counts, reverifyIds };
 }
 
 function filterRoundRows(rows, filter) {
@@ -4460,17 +4463,27 @@ function serializeRoundCompare(comparison) {
   };
 }
 
-function hasRoundCompare() {
-  const c = state.roundCompare;
-  return Boolean(
-    !custom &&
-      c &&
-      typeof c === "object" &&
-      Array.isArray(c.rows) &&
-      Array.isArray(c.alerts) &&
-      c.counts &&
-      typeof c.counts === "object",
-  );
+function restoreRound(saved, criteria) {
+  const rows = saved?.rows;
+  if (!Array.isArray(rows) || !rows.length || rows.length < criteria.length ||
+      rows.length > criteria.length + 80) return null;
+  const ids = new Set();
+  for (const [i, row] of rows.entries()) {
+    const current = criteria[i];
+    if (!row || !["id", "title", "oldTitle", "kind", "oldKind", "change", "changeLabel",
+      "previous", "currentStatus", "statusLabel", "keepState", "nextStep", "definitionDiff"]
+      .every(k => typeof row[k] === "string") ||
+      !["canReuse", "hasOldEvidence", "hasOldPhoto", "needsReverify", "returnedAlert"]
+        .every(k => typeof row[k] === "boolean") ||
+      !Object.hasOwn(roundChangeLabels, row.change) || ids.has(row.id) ||
+      row.currentIndex !== (current ? i : -1) ||
+      (current ? row.id !== current.id || row.title !== current.title ||
+        row.kind !== current.kind || row.currentStatus !== current.status || row.change === "removed"
+        : row.change !== "removed")) return null;
+    ids.add(row.id);
+  }
+  // Never use cached counts, alert objects or navigation lists as display input.
+  return roundSummary(rows);
 }
 
 function renderRoundAlerts(alerts) {
@@ -4556,7 +4569,7 @@ function showRoundComparison(comparison, mode = "preview") {
         : "") +
       '<div class="roundMetrics">' +
       metrics
-        .map(([label, n]) => '<span class="roundStat">' + esc(label) + " <b>" + n + "</b></span>")
+        .map(([label, n]) => '<span class="roundStat">' + esc(label) + " <b>" + esc(n) + "</b></span>")
         .join("") +
       "</div>" +
       renderRoundAlerts(comparison.alerts) +
@@ -4615,7 +4628,7 @@ function showRoundComparison(comparison, mode = "preview") {
             '</span><span class="push"></span>' +
             (row.currentIndex >= 0
               ? '<button class="linkBtn" data-locate="' +
-                row.currentIndex +
+                esc(row.currentIndex) +
                 '">定位到此项 →</button>'
               : '<span class="roundRemovedTag">本轮不存在</span>') +
             '</div><div class="roundRowTitle">' +
@@ -4707,7 +4720,8 @@ function startRound(annotations) {
 $("previousRound").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
-  if (!file || custom) return;
+  const source = $("saveRound");
+  if (!file || custom || !source) return;
   try {
     if (file.size > 5 * 1024 * 1024) throw Error("复验文件过大。");
     let saved;
@@ -4716,11 +4730,11 @@ $("previousRound").onchange = async (e) => {
     } catch {
       throw Error("上轮记录无法解析，请选择有效的 .round.json 文件。");
     }
-    if (!modal.open || !$("saveRound") || custom) return;
+    if (!modal.open || !source.isConnected || custom) return;
     const comparison = compareRounds(saved, items(), data.workspace);
     showRoundComparison(comparison, "preview");
   } catch (err) {
-    if ($("importStatus")) text("importStatus", err.message);
+    if (source.isConnected && $("importStatus")) text("importStatus", err.message);
   }
 };
 
@@ -5338,6 +5352,7 @@ $("share").onclick = () => {
     ],
   );
 };
+if (state.roundCompare) state.roundCompare = restoreRound(state.roundCompare, data.criteria);
 initFeatures();
 changeTab(items().length > 0);
 renderBoard();

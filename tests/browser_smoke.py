@@ -615,6 +615,20 @@ def round_comparison(browser, folder):
     expect(page.locator(".scoreTop b")).to_have_text("1 / 4")
 
     # Scenario 6: preview -> cancel (no side effects), preview again -> no accumulation, click locate -> no side effects
+    # A file read started before closing the dialog cannot replace a newly opened dialog.
+    page.click("#moreOps")
+    page.evaluate("""saved => {
+        const file = {text: () => new Promise(resolve => {
+            window.finishRead = () => resolve(JSON.stringify(saved));
+        })};
+        window.pendingRead = document.querySelector('#previousRound').onchange(
+            {target: {files: [file]}});
+    }""", raw_round)
+    page.click("#close")
+    page.click("#moreOps")
+    page.evaluate("() => { finishRead(); return pendingRead; }")
+    expect(page.locator("#saveRound")).to_be_visible()
+    page.click("#close")
     page.click("#moreOps")
     page.set_input_files("#previousRound", r1_round)
     expect(page.locator("#roundRows .roundRow")).to_have_count(4)
@@ -759,6 +773,31 @@ def round_comparison(browser, folder):
     client_v3_html = download(page, "#actions button:last-child", client_v3)
     for secret in ["PRIVATE-RETURN-RENAMED", "PRIVATE-RETURN-REMOVED", "不能视为已修复"]:
         assert secret not in client_v3_html, secret
+
+    # Cached display data cannot inject markup, change navigation or erase current notes.
+    page.fill("#observed", "保留本轮观察")
+    page.evaluate("""() => {
+        const saved = JSON.parse(localStorage.getItem(key));
+        saved.roundCompare.counts.returned = '<i id="badMetric">99</i>';
+        saved.roundCompare.alerts = [null];
+        saved.roundCompare.reverifyIds = {};
+        localStorage.setItem(key, JSON.stringify(saved));
+    }""")
+    page.reload()
+    page.click("#openCompare")
+    expect(page.locator("#badMetric")).to_have_count(0)
+    expect(page.locator("#modal .roundAlert")).to_contain_text("PRIVATE-RETURN-REMOVED")
+    page.locator('#roundRows [data-locate="2"]').click()
+    expect(page.locator("#observed")).to_have_value("保留本轮观察")
+    page.evaluate("""() => {
+        const saved = JSON.parse(localStorage.getItem(key));
+        saved.roundCompare.rows[0] = null;
+        localStorage.setItem(key, JSON.stringify(saved));
+    }""")
+    page.reload()
+    expect(page.locator("#openCompare")).to_have_count(0)
+    page.click('[data-item="2"]')
+    expect(page.locator("#observed")).to_have_value("保留本轮观察")
 
     assert not errors, errors
     page.close()

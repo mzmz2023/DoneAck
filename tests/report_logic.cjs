@@ -137,21 +137,21 @@ assert.doesNotMatch(run('syntax("</script><img>")'), /<img>/);
 // v0.5 Stage 1: pure round validation, comparison and filtering tests
 const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
 const currentCriteria = [
-  { id: "AC-01", title: "单张优惠券最多抵扣 30 元", kind: "unittest", status: "ready", evidenceKey: "key-1-same" },
-  { id: "AC-02", title: "负折扣率不应让实付金额增加", kind: "unittest", status: "stale", evidenceKey: "key-2-new" },
-  { id: "AC-03", title: "改名后的门槛检查", kind: "unittest", status: "ready", evidenceKey: "key-3-new" },
+  { id: "AC-01", title: "单张优惠券最多抵扣 30 元", kind: "unittest", status: "ready", evidenceKey: "0".repeat(64) },
+  { id: "AC-02", title: "负折扣率不应让实付金额增加", kind: "unittest", status: "stale", evidenceKey: "1".repeat(64) },
+  { id: "AC-03", title: "改名后的门槛检查", kind: "unittest", status: "ready", evidenceKey: "2".repeat(64) },
   { id: "AC-04", title: "缺少证据键的人工项", kind: "manual", status: "manual", evidenceKey: null },
-  { id: "AC-05", title: "本轮新增的结算提示", kind: "manual", status: "manual", evidenceKey: "key-5" },
+  { id: "AC-05", title: "本轮新增的结算提示", kind: "manual", status: "manual", evidenceKey: "5".repeat(64) },
 ];
 const previousRound = {
   schema: "doneack-round/1",
   workspace: "ws-demo",
   rows: [
-    { id: "AC-01", title: "单张优惠券最多抵扣 30 元", kind: "unittest", key: "key-1-same", evidence: "保留观察", photo, previous: "" },
-    { id: "AC-02", title: "负折扣率不应让实付金额增加", kind: "unittest", key: "key-2-old", evidence: "旧观察", photo, previous: "负折扣导致实付增加" },
-    { id: "AC-03", title: "旧标题门槛检查", kind: "unittest", key: "key-3-old", evidence: "旧截图说明", photo, previous: "原退回原因不应自动套用" },
+    { id: "AC-01", title: "单张优惠券最多抵扣 30 元", kind: "unittest", key: "0".repeat(64), evidence: "保留观察", photo, previous: "" },
+    { id: "AC-02", title: "负折扣率不应让实付金额增加", kind: "unittest", key: "3".repeat(64), evidence: "旧观察", photo, previous: "负折扣导致实付增加" },
+    { id: "AC-03", title: "旧标题门槛检查", kind: "unittest", key: "4".repeat(64), evidence: "旧截图说明", photo, previous: "原退回原因不应自动套用" },
     { id: "AC-04", title: "缺少证据键的人工项", kind: "manual", key: null, evidence: "空键不应匹配", photo, previous: "" },
-    { id: "AC-06", title: "被移除的退回项", kind: "command", key: "key-6", evidence: "", photo: "", previous: "构建失败退回" },
+    { id: "AC-06", title: "被移除的退回项", kind: "command", key: "6".repeat(64), evidence: "", photo: "", previous: "构建失败退回" },
   ],
 };
 context.__curr = currentCriteria;
@@ -207,12 +207,12 @@ assert.equal(
 );
 // Same key but currently failing/returned must still require re-verification
 context.__sameKeyFail = [
-  { id: "AC-01", title: "失败项", kind: "unittest", status: "failed", evidenceKey: "same-fail" },
+  { id: "AC-01", title: "失败项", kind: "unittest", status: "failed", evidenceKey: "7".repeat(64) },
 ];
 context.__prevSameKeyFail = {
   schema: "doneack-round/1",
   workspace: "ws-demo",
-  rows: [{ id: "AC-01", title: "失败项", kind: "unittest", key: "same-fail", evidence: "保留", photo: "", previous: "上次失败" }],
+  rows: [{ id: "AC-01", title: "失败项", kind: "unittest", key: "7".repeat(64), evidence: "保留", photo: "", previous: "上次失败" }],
 };
 const sameFailCmp = run('compareRounds(__prevSameKeyFail, __sameKeyFail, "ws-demo")');
 assert.equal(sameFailCmp.rows[0].change, "reusable");
@@ -238,18 +238,41 @@ context.__badKey = {
   rows: [{ ...previousRound.rows[0], key: 12345 }],
 };
 assert.throws(() => run('compareRounds(__badKey, __curr, "ws-demo")'), /格式无效/);
+context.__badKey.rows[0].key = "bad-key";
+assert.throws(() => run('compareRounds(__badKey, __curr, "ws-demo")'), /格式无效/);
+for (const missing of [null, undefined, ""]) {
+  context.__badKey.rows[0].key = missing;
+  const result = run('compareRounds(__badKey, __curr, "ws-demo")');
+  assert.equal(result.rows[0].change, "unknown");
+  assert.equal(result.annotations["AC-01"].photo, undefined);
+}
+assert.equal(run('validEvidenceKey("demo-evidence-1", "demo")'), true);
+assert.equal(run('validEvidenceKey("demo-evidence-1", "ws-demo")'), false);
 assert.throws(() => run('compareRounds(null, __curr, "ws-demo")'), /本仓库/);
 // Serialized compare summary must not duplicate photo payloads
 const serialized = run('JSON.stringify(serializeRoundCompare(compareRounds(__prev, __curr, "ws-demo")))');
 assert.doesNotMatch(serialized, /data:image\/jpeg/);
+context.__cache = JSON.parse(serialized);
+assert.equal(run("restoreRound(__cache, __curr).counts.returned"), cmp.counts.returned);
+context.__cache.counts.returned = "<b>invalid</b>";
+context.__cache.alerts = [null];
+context.__cache.reverifyIds = {};
+assert.equal(run("restoreRound(__cache, __curr).counts.returned"), cmp.counts.returned);
+context.__cache.rows[0].currentIndex = "1";
+assert.equal(run("restoreRound(__cache, __curr)"), null);
+context.__cache.rows = [null];
+assert.equal(run("restoreRound(__cache, __curr)"), null);
+const longTitle = "😀".repeat(300);
+context.__unicode = {...previousRound, rows: [{...previousRound.rows[0], title: longTitle}]};
+assert.equal(run('validateRound(__unicode, "ws-demo")[0].title'), longTitle);
 // Zero exact matches still produces a valid comparison with alerts and empty annotations
-context.__allNew = [{ id: "AC-99", title: "全新条目", kind: "manual", status: "manual", evidenceKey: "k-99" }];
+context.__allNew = [{ id: "AC-99", title: "全新条目", kind: "manual", status: "manual", evidenceKey: "8".repeat(64) }];
 context.__prevBlank = {
   schema: "doneack-round/1",
   workspace: "ws-demo",
   rows: [
-    { id: "AC-01", title: "已删退回项", kind: "manual", key: "k-1", evidence: "", photo: "", previous: "必须提醒" },
-    { id: "AC-02", title: "空白退回项", kind: "manual", key: "k-2", evidence: "", photo: "", previous: "   " },
+    { id: "AC-01", title: "已删退回项", kind: "manual", key: "9".repeat(64), evidence: "", photo: "", previous: "必须提醒" },
+    { id: "AC-02", title: "空白退回项", kind: "manual", key: "a".repeat(64), evidence: "", photo: "", previous: "   " },
   ],
 };
 const zeroMatch = run('compareRounds(__prevBlank, __allNew, "ws-demo")');
