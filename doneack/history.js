@@ -309,7 +309,7 @@ function mergeHistory(existing, incoming, workspace) {
     const rk = (rnd.parentId || "") + "|" + rnd.revision;
     if (seenIds.has(rnd.id)) continue;
     if (rnd.rework && rnd.revision && seenReworkKeys.has(rk)) continue;
-    if (rounds.length >= MAX_HISTORY_ROUNDS) break;
+    if (rounds.length >= MAX_HISTORY_ROUNDS) throw Error("合并后超过 50 轮，未写入历史。");
     rounds.push({ ...rnd });
     seenIds.add(rnd.id);
     if (rnd.rework && rnd.revision) seenReworkKeys.add(rk);
@@ -317,13 +317,17 @@ function mergeHistory(existing, incoming, workspace) {
   const extensions = base.extensions.map((e) => ({ ...e }));
   const seenExt = new Set(extensions.map((e) => e.id));
   for (const ext of inc.extensions) {
-    if (!seenExt.has(ext.id) && extensions.length < MAX_HISTORY_EXTENSIONS) {
+    if (!seenExt.has(ext.id)) {
+      if (extensions.length >= MAX_HISTORY_EXTENSIONS)
+        throw Error("合并后超过 20 条调整记录，未写入历史。");
       extensions.push({ ...ext });
       seenExt.add(ext.id);
     }
   }
-  if (extensions.length > 1 && extensions.every((e) => e.time)) {
-    extensions.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  if (extensions.length > 1 && extensions.every(e => e.time)) {
+    if (extensions.some(e => !Number.isFinite(Date.parse(e.time))))
+      throw Error("历史调整时间无效，无法合并。");
+    extensions.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
   }
   let limit = base.limit;
   if (extensions.length) {
@@ -971,13 +975,22 @@ let historyFilter = "all";
 let historySelectedId = "";
 let historyFileBusy = false;
 
-function saveWorkspaceHistory() {
-  if (!workspaceHistory || !data.workspace) return;
+let historyCache = null;
+function saveWorkspaceHistory(next) {
+  const clean = validateHistory(next, data.workspace);
+  const serialized = JSON.stringify(clean, null, 2);
+  if (new Blob([serialized]).size > MAX_HISTORY_BYTES)
+    throw Error("复验历史超过 2 MiB，未写入。");
+  const key = historyKeyFor(data.workspace);
+  if (localStorage.getItem(key) !== historyCache)
+    throw Error("其他窗口已更新历史，请保留草稿并刷新后重试。");
   try {
-    localStorage.setItem(historyKeyFor(data.workspace), JSON.stringify(workspaceHistory));
+    localStorage.setItem(key, serialized);
   } catch {
-    toast("浏览器存储空间不足，请及时导出复验历史。");
+    throw Error("无法保存历史，请检查浏览器存储空间。");
   }
+  historyCache = serialized;
+  workspaceHistory = clean;
 }
 
 function initHistory() {
@@ -996,6 +1009,7 @@ function initHistory() {
     if (raw) {
       const cached = validateHistory(JSON.parse(raw), ws);
       base = mergeHistory(base, cached, ws);
+      historyCache = raw;
     }
   } catch {
     historyNotice = historyNotice || "浏览器中缓存的复验历史已损坏，已忽略并保留当前批注。";
@@ -1017,11 +1031,13 @@ function initHistory() {
       } catch {
         throw Error("复验历史文件无法解析，请选择有效的 JSON 文件。");
       }
-      if (custom || (trigger && !trigger.isConnected)) return;
+      if (custom || !trigger?.isConnected ||
+          (trigger === $("historyView") ? trigger.hidden : !modal.open)) return;
+      let next = workspaceHistory;
       if (parsed && typeof parsed === "object" && parsed.schema === "doneack-round/1") {
         const resolved = resolveParentRound(workspaceHistory, parsed, data.workspace);
         if (!resolved.existing) {
-          workspaceHistory = mergeHistory(
+          next = mergeHistory(
             workspaceHistory,
             {
               ...emptyHistory(data.workspace, data.project, workspaceHistory.limit),
@@ -1031,9 +1047,9 @@ function initHistory() {
           );
         }
       } else {
-        workspaceHistory = mergeHistory(workspaceHistory, parsed, data.workspace);
+        next = mergeHistory(workspaceHistory, parsed, data.workspace);
       }
-      saveWorkspaceHistory();
+      saveWorkspaceHistory(next);
       updateHistoryTabBadge();
       if (!$("historyView").hidden) renderHistory();
       if ($("importStatus")) text("importStatus", "已合并复验历史（共 " + workspaceHistory.rounds.length + " 轮）。");
@@ -1060,6 +1076,7 @@ function updateHistoryTabBadge() {
 
 function recordCurrentRoundSnapshot(source = "report") {
   if (custom || !workspaceHistory) return null;
+  let next = { ...workspaceHistory, rounds: workspaceHistory.rounds.slice() };
   const snap = buildRoundSnapshot(data, state.annotations, { rework: false, source });
   const existingIdx = workspaceHistory.rounds.findIndex(
     (r) => r.revision && snap.revision && r.revision === snap.revision,
@@ -1067,7 +1084,7 @@ function recordCurrentRoundSnapshot(source = "report") {
   if (existingIdx >= 0) {
     // Update current round's recorded decisions/outcomes in place without adding a new round.
     const prev = workspaceHistory.rounds[existingIdx];
-    workspaceHistory.rounds[existingIdx] = {
+    next.rounds[existingIdx] = {
       ...snap,
       id: prev.id,
       seq: prev.seq,
@@ -1076,13 +1093,13 @@ function recordCurrentRoundSnapshot(source = "report") {
       diff: prev.diff,
     };
   } else {
-    workspaceHistory = mergeHistory(
+    next = mergeHistory(
       workspaceHistory,
       { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [snap] },
       data.workspace,
     );
   }
-  saveWorkspaceHistory();
+  saveWorkspaceHistory(next);
   updateHistoryTabBadge();
   return workspaceHistory;
 }
@@ -1090,8 +1107,9 @@ function recordCurrentRoundSnapshot(source = "report") {
 function recordReworkTransition(savedLegacy, comparison) {
   if (custom || !workspaceHistory) return;
   const parent = resolveParentRound(workspaceHistory, savedLegacy, data.workspace);
+  let next = workspaceHistory;
   if (!parent.existing) {
-    workspaceHistory = mergeHistory(
+    next = mergeHistory(
       workspaceHistory,
       { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [parent.round] },
       data.workspace,
@@ -1110,18 +1128,22 @@ function recordReworkTransition(savedLegacy, comparison) {
     diff,
     source: "report",
   });
-  workspaceHistory = mergeHistory(
-    workspaceHistory,
+  next = mergeHistory(
+    next,
     { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [newRound] },
     data.workspace,
   );
-  saveWorkspaceHistory();
+  saveWorkspaceHistory(next);
   updateHistoryTabBadge();
 }
 
 function exportHistoryFile() {
   if (custom || !workspaceHistory) return;
-  recordCurrentRoundSnapshot("report");
+  try {
+    recordCurrentRoundSnapshot("report");
+  } catch (err) {
+    toast(err.message + " 仅导出当前已有历史。");
+  }
   download(
     "DoneAck.history.json",
     JSON.stringify(workspaceHistory, null, 2),
@@ -1160,13 +1182,13 @@ function openExtendLimitDialog() {
           const val = Number($("newLimit").value);
           const reason = $("extendReason").value;
           try {
-            workspaceHistory = applyHistoryExtension(
+            const next = applyHistoryExtension(
               workspaceHistory,
               val,
               reason,
               data.workspace,
             );
-            saveWorkspaceHistory();
+            saveWorkspaceHistory(next);
             updateHistoryTabBadge();
             modal.close();
             if (!$("historyView").hidden) renderHistory();
@@ -1525,7 +1547,11 @@ function renderHistory() {
 
   if ($("histSave"))
     $("histSave").onclick = () => {
-      recordCurrentRoundSnapshot("report");
+      try {
+        recordCurrentRoundSnapshot("report");
+      } catch (err) {
+        return toast(err.message);
+      }
       renderHistory();
       toast("已保存本轮摘要到复验历史");
     };

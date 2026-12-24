@@ -1166,10 +1166,15 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
             [
               "开始复验",
               () => {
+                try {
+                  if (savedLegacy) recordReworkTransition(savedLegacy, comparison);
+                } catch (err) {
+                  text("roundSaveError", err.message);
+                  return;
+                }
                 boardState().lastPacket = "edited";
                 boardState().annotations = comparison.annotations;
                 state.roundCompare = serializeRoundCompare(comparison);
-                if (savedLegacy) recordReworkTransition(savedLegacy, comparison);
                 view = "all";
                 const firstReturned = items().findIndex(
                   (r) => comparison.annotations[r.id]?.previous,
@@ -1206,7 +1211,7 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
 
   dialog(
     mode === "preview" ? "复验对照预览" : "本轮复验对照",
-    '<p class="roundNote">' +
+    '<div id="roundSaveError" role="alert"></div><p class="roundNote">' +
       (mode === "preview"
         ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。仅基于 doneack-round/1 已有字段比对，不含上轮测试明细或代码差异。"
         : "本轮复验对照摘要（仅内部可见，不会导出到客户验收页）。点击条目可直接定位到对应验收项。") +
@@ -1331,7 +1336,11 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
 }
 
 function saveRound() {
-  recordCurrentRoundSnapshot("report");
+  try {
+    recordCurrentRoundSnapshot("report");
+  } catch (err) {
+    toast(err.message + " 仍可另存本轮文件。");
+  }
   const rows = items().map((r) => ({
     id: r.id,
     title: r.title,

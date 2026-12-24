@@ -501,7 +501,15 @@ context.__hR2 = {
 };
 context.__hDoc = { ...context.__hBase, limit: 1, rounds: [context.__hR1, context.__hR2] };
 const mergedH = run(`mergeHistory(__hDoc, __hDoc, "${wsH}")`);
+context.__east = {id:"east", time:"2026-10-01T09:00:00+08:00", fromLimit:3, toLimit:1, reason:"首次"};
+context.__utc = {id:"utc", time:"2026-10-01T01:01:00Z", fromLimit:1, toLimit:3, reason:"再授权"};
+assert.equal(run(`mergeHistory({...__hDoc, extensions:[__east]},
+  {...__hDoc, extensions:[__utc], limit:3}, "${wsH}").limit`), 3);
 assert.equal(mergedH.rounds.length, 2); // idempotent merge!
+context.__full = {...context.__hDoc, rounds: Array.from({length: 50}, (_, i) =>
+  ({...context.__hR1, id: "full-" + i, seq: i + 1}))};
+assert.throws(() => run(`mergeHistory(__full, __hDoc, "${wsH}")`), /50/);
+assert.equal(run(`mergeHistory(__full, __full, "${wsH}").rounds.length`), 50);
 // Wrong workspace and duplicate round IDs rejected
 assert.throws(() => run('validateHistory(__hDoc, "other-ws")'), /本仓库/);
 context.__hDup = { ...context.__hDoc, rounds: [context.__hR1, context.__hR1] };

@@ -241,6 +241,15 @@ class HistoryModuleTests(unittest.TestCase):
         )
         doc["rounds"].append(r2)
 
+        full = dict(doc, rounds=[dict(r1, id=f"full-{i}", seq=i+1) for i in range(50)])
+        with self.assertRaisesRegex(core.LensError, "50"):
+            history.merge_history(full, doc, ws)
+        self.assertEqual(len(history.merge_history(full, full, ws)["rounds"]), 50)
+        east = dict(id="east", time="2026-10-01T09:00:00+08:00", fromLimit=3, toLimit=1, reason="首次")
+        utc = dict(id="utc", time="2026-10-01T01:01:00Z", fromLimit=1, toLimit=3, reason="再授权")
+        self.assertEqual(history.merge_history(dict(doc, extensions=[east]),
+                                               dict(doc, extensions=[utc], limit=3), ws)["limit"], 3)
+
         # Duplicate round IDs rejected
         bad_dup = dict(doc, rounds=[r1, r1])
         with self.assertRaises(core.LensError):

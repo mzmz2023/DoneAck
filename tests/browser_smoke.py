@@ -881,7 +881,6 @@ def multi_round_history(browser, folder):
             [sys.executable, "-m", "doneack", "-C", str(repo), *args],
             env=dict(os.environ, DONEACK_HOME=str(folder / "private-hist")),
             capture_output=True,
-            encoding="utf8",
         )
         assert p.returncode == code, (p.stdout, p.stderr)
         return p.stdout
@@ -931,8 +930,31 @@ def multi_round_history(browser, folder):
     page.get_by_text("取消", exact=True).click()
     expect(page.locator("#nHistory")).to_have_text("0/1")
     # Now confirm start re-verification -> rework round 1/1
+    page.fill("#observed", "保存失败应保留这条观察")
     page.click("#moreOps")
     page.set_input_files("#previousRound", r1_round)
+    page.evaluate("""() => {
+      window.originalSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => { throw new Error("quota"); };
+    }""")
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#modal")).to_be_visible()
+    expect(page.locator("#nHistory")).to_have_text("0/1")
+    expect(page.locator("#observed")).to_have_value("保存失败应保留这条观察")
+    page.evaluate("() => { Storage.prototype.setItem = window.originalSet; }")
+    page.evaluate("""() => {
+      const key = historyKeyFor(data.workspace);
+      window.oldHistory = localStorage.getItem(key);
+      localStorage.setItem(key, JSON.stringify(workspaceHistory) + " ");
+    }""")
+    page.get_by_text("开始复验", exact=True).click()
+    expect(page.locator("#roundSaveError")).to_contain_text("其他窗口")
+    expect(page.locator("#observed")).to_have_value("保存失败应保留这条观察")
+    page.evaluate("""() => {
+      const key = historyKeyFor(data.workspace);
+      if (oldHistory === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, oldHistory);
+    }""")
     page.get_by_text("开始复验", exact=True).click()
     expect(page.locator("#nHistory")).to_have_text("1/1")
     expect(page.locator("#boardPauseBanner")).to_be_visible()

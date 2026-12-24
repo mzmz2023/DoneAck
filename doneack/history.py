@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -545,7 +546,7 @@ def merge_history(existing, incoming, workspace):
         if rnd["rework"] and rnd["revision"] and (rnd["parentId"], rnd["revision"]) in seen_rework_keys:
             continue
         if len(rounds) >= MAX_ROUNDS:
-            break
+            raise core.LensError(f"合并后超过 {MAX_ROUNDS} 轮，未写入历史。")
         rounds.append(rnd)
         seen_ids.add(rnd["id"])
         if rnd["rework"] and rnd["revision"]:
@@ -554,11 +555,16 @@ def merge_history(existing, incoming, workspace):
     extensions = list(base["extensions"])
     seen_ext = {e["id"] for e in extensions}
     for ext in inc["extensions"]:
-        if ext["id"] not in seen_ext and len(extensions) < MAX_EXTENSIONS:
+        if ext["id"] not in seen_ext:
+            if len(extensions) >= MAX_EXTENSIONS:
+                raise core.LensError(f"合并后超过 {MAX_EXTENSIONS} 条调整记录，未写入历史。")
             extensions.append(ext)
             seen_ext.add(ext["id"])
     if len(extensions) > 1 and all(e["time"] for e in extensions):
-        extensions.sort(key=lambda e: e["time"])
+        try:
+            extensions.sort(key=lambda e: dt.datetime.fromisoformat(e["time"].replace("Z", "+00:00")))
+        except (ValueError, TypeError) as exc:
+            raise core.LensError("历史调整时间无效，无法合并。") from exc
 
     # Follow the latest explicit extension record if present (supports raising or lowering limit).
     limit = base["limit"]
