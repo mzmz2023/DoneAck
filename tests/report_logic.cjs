@@ -11,7 +11,7 @@ const raw = page.match(/id="report">([\s\S]*?)<\/script>/)[1];
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 assert.equal(
   script.trim(),
-  ["report.js", "features.js", "history.js", "guidance.js", "board.js"]
+  ["report.js", "features.js", "history.js", "guidance.js", "session.js", "board.js"]
     .map((name) =>
       fs.readFileSync(path.resolve(__dirname, "../doneack/", name), "utf8"),
     )
@@ -649,9 +649,77 @@ assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdic
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"accepted"}}).code'), "all_accepted");
 assert.match(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"accepted"}}).snapshotNote'), /生成时的项目快照/);
 
+// Milestone C: session.js pure SHA-256 parity, doneack-session/1 integrity & workspace checks, 5-format auto-recognition
+const nodeCrypto = require("node:crypto");
+for (const sample of ["", "abc", "DoneAck 验收存档中文测试 🚀", "x".repeat(5000)]) {
+  assert.equal(
+    run(`sha256Hex(${JSON.stringify(sample)})`),
+    nodeCrypto.createHash("sha256").update(sample, "utf8").digest("hex"),
+  );
+}
+context.__sessInput = {
+  workspace: wsH,
+  project: "demo-proj",
+  title: "测试存档",
+  revision: "rev-s1",
+  savedAt: "2026-12-25T05:00:00Z",
+  criteria: [
+    { id: "AC-01", title: "功能一", kind: "manual", status: "manual", evidenceKey: "1".repeat(64) },
+    { id: "AC-02", title: "功能二", kind: "unittest", status: "ready", evidenceKey: "2".repeat(64) },
+  ],
+  annotations: {
+    "AC-01": { evidence: "步骤OK", photo: "", note: "接受依据", decision: "accepted", previous: "" },
+    "AC-02": { evidence: "", photo: "", note: "待查", decision: "rework", previous: "" },
+  },
+  historyDoc: context.__hBase,
+};
+const builtSess = run("buildSessionArchive(__sessInput)");
+assert.equal(builtSess.schema, "doneack-session/1");
+assert.equal(builtSess.integrity.algorithm, "sha256");
+assert.match(builtSess.integrity.note, /非数字签名/);
+context.__builtSess = builtSess;
+assert.equal(run(`validateSessionArchive(__builtSess, "${wsH}").title`), "测试存档");
+// Tampered digest rejected
+context.__badDigestSess = { ...builtSess, title: "被篡改标题" };
+assert.throws(() => run(`validateSessionArchive(__badDigestSess, "${wsH}")`), /完整性校验未通过/);
+// Wrong workspace rejected
+assert.throws(() => run('validateSessionArchive(__builtSess, "other-ws")'), /其他项目/);
+// Content-based auto-recognition covers all 5 schemas + unknown
+assert.equal(run('detectImportType({schema:"doneack-session/1"})'), "doneack-session/1");
+assert.equal(run('detectImportType({schema:"doneack-round/1"})'), "doneack-round/1");
+assert.equal(run('detectImportType({schema:"doneack-history/1"})'), "doneack-history/1");
+assert.equal(run('detectImportType({schema:"doneack-review/1"})'), "doneack-review/1");
+assert.equal(run('detectImportType({schema:"doneack-draft/1"})'), "doneack-draft/1");
+assert.equal(run('detectImportType({schema:"weird/9"})'), "unknown");
+assert.equal(run('detectImportType(null)'), "unknown");
+// Changed revision marks old evidence invalidated & keeps boundary note clear
+context.__sessCtxChanged = {
+  isCustom: false,
+  workspace: wsH,
+  revision: "rev-s2",
+  title: "测试存档",
+  criteria: [
+    { id: "AC-01", title: "功能一", kind: "manual", status: "manual", evidenceKey: "9".repeat(64) },
+    { id: "AC-02", title: "功能二", kind: "unittest", status: "failed", evidenceKey: "2".repeat(64) },
+  ],
+  hasDraft: true,
+};
+const sessPrev = run("buildImportPreview(__builtSess, __sessCtxChanged)");
+assert.equal(sessPrev.sameRevision, false);
+assert.equal(sessPrev.invalidatedCount, 1);
+assert.equal(sessPrev.replacesDraft, true);
+assert.match(sessPrev.boundaryNote, /重置为「待确认」/);
+assert.match(sessPrev.boundaryNote, /不能充当客户回执/);
+// Customer packet never includes doneack-session/1 fields
+context.crypto = { getRandomValues: (arr) => nodeCrypto.randomFillSync(arr) };
+const pkt = run("clientPacket()");
+assert.equal("historySummary" in pkt, false);
+assert.equal("integrity" in pkt, false);
+assert.equal("roundSnapshot" in pkt, false);
+
 run("files.length=0;state.done=[];refresh()");
 assert.equal(e.target.hidden, true);
 assert.match(e.empty.innerHTML, /没有可见差异/);
 console.log(
-  "OK · sample, evidence, diff modes, review, notes, filtering, Markdown, HTML escaping, round compare, rework task, multi-round history, guidance and empty state",
+  "OK · sample, evidence, diff modes, review, notes, filtering, Markdown, HTML escaping, round compare, rework task, multi-round history, guidance, session archive and empty state",
 );

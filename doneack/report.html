@@ -15,8 +15,8 @@
   <span class="push"></span>
   <span class="private"><span data-i="lock"></span>仅本地</span>
   <button class="iconBtn" id="help" title="使用帮助和快捷键" aria-label="使用帮助和快捷键"><span data-i="help"></span></button>
-  <button class="basic" id="handoff"><span data-i="files"></span>交接单</button>
-  <button class="primary" id="share"><span data-i="send"></span>导出验收页</button>
+  <button class="basic" id="handoff"><span data-i="files"></span>交接与返工</button>
+  <button class="primary" id="share"><span data-i="send"></span>生成客户验收页</button>
 </div></header>
 <main class="wrap">
   <div class="intro">
@@ -96,6 +96,7 @@
 <input type="file" hidden id="receive" accept=".json,application/json">
 <input type="file" hidden id="previousRound" accept=".json,application/json">
 <input type="file" hidden id="historyFile" accept=".json,application/json">
+<input type="file" hidden id="unifiedImportFile" accept=".json,application/json">
 <dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="report">DATA_JSON</script>

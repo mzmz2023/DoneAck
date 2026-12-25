@@ -1077,6 +1077,23 @@ let historyCorruptRaw = "";
 let historyCorruptDeferred = false;
 let lastWrittenHistoryRaw = null;
 let historyNotice = "";
+let historyExportedBackup = false;
+
+function currentSyncStatus() {
+  const embeddedRounds = Array.isArray(data.history?.rounds) ? data.history.rounds.length : 0;
+  const localRounds = Array.isArray(workspaceHistory?.rounds) ? workspaceHistory.rounds.length : 0;
+  const embeddedIds = new Set((data.history?.rounds || []).map((r) => r.id));
+  const localUnsynced = (workspaceHistory?.rounds || []).some((r) => !embeddedIds.has(r.id));
+  return describeSyncStatus({
+    isCustom: Boolean(custom),
+    cacheState: historyCacheState,
+    exportedBackup: historyExportedBackup,
+    embeddedRoundCount: embeddedRounds,
+    localRoundCount: localRounds,
+    embeddedMatchesLocal: !localUnsynced && embeddedRounds === localRounds && localRounds > 0,
+    hasLocalUnsyncedChanges: localUnsynced,
+  });
+}
 let historyFilter = "all";
 let historySelectedId = "";
 let historyFileBusy = false;
@@ -1509,6 +1526,8 @@ function exportHistoryFile() {
     JSON.stringify(workspaceHistory, null, 2),
     "application/json",
   );
+  historyExportedBackup = true;
+  if (!$("historyView").hidden) renderHistory();
 }
 
 function openExtendLimitDialog() {
@@ -1692,14 +1711,24 @@ function renderHistory() {
       .join("") +
     "</section>";
 
+  const syncInfo = currentSyncStatus();
   const toolbarHtml =
     '<div class="historyBar">' +
     '<button id="histSave" class="basic">保存当前轮次摘要</button>' +
-    '<button id="histExport" class="basic">导出复验历史</button>' +
-    '<button id="histImport" class="basic">导入复验历史</button>' +
+    '<button id="histExport" class="basic">备份全部历史</button>' +
+    '<button id="histImport" class="basic">恢复历史备份</button>' +
     '<button id="histLimit" class="basic">调整返工上限</button>' +
     '<span class="push"></span>' +
-    '<small>历史仅保存在本地私有区，不替代实时工作区检查，绝不进入客户验收页。</small>' +
+    '<span id="historySyncBadge" class="syncBadge ' +
+    esc(syncInfo.code) +
+    '" title="' +
+    esc(syncInfo.detail) +
+    '">' +
+    esc(syncInfo.label) +
+    "</span>" +
+    '<small>' +
+    esc(syncInfo.detail) +
+    "</small>" +
     "</div>";
 
   const timelineHtml =

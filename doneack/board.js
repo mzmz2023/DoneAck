@@ -1489,11 +1489,163 @@ $("previousRound").onchange = async (e) => {
   }
 };
 
+function saveSessionArchive() {
+  const saved = recordCurrentRoundSnapshot("report");
+  if (!saved.ok) {
+    toast("已保存本次验收存档（提示：历史缓存未写入 — " + saved.message + "）");
+  }
+  const archive = buildSessionArchive({
+    workspace: data.workspace,
+    project: data.project,
+    title: plan().title,
+    revision: data.revision,
+    criteria: items(),
+    annotations: boardState().annotations,
+    historyDoc: workspaceHistory,
+  });
+  download(
+    "DoneAck.session.json",
+    JSON.stringify(archive, null, 2),
+    "application/json",
+  );
+  historyExportedBackup = true;
+  toast("已保存本次验收（DoneAck.session.json，仅供内部备份，勿发给客户）");
+}
+
+function showUnifiedImportPreview(preview) {
+  const hasConflictDraft = preview.replacesDraft;
+  const rows = [
+    ["记录类型", preview.typeLabel],
+    ["项目名称", preview.title],
+    ["所属工作区", preview.workspace || "（未记录）"],
+    ["记录时间", preview.savedAt ? when(preview.savedAt) : "未记录（旧版格式）"],
+    ["可恢复项目数", String(preview.recoverable)],
+    ["无法恢复项目数", String(preview.unrecoverable)],
+    ["将失效的旧证据", String(preview.invalidatedCount)],
+    ["是否替换当前草稿", hasConflictDraft ? "是（确认后替换）" : "否（仅追加/合并）"],
+  ];
+  dialog(
+    "确认恢复：" + preview.typeLabel,
+    '<div class="alert">' +
+      esc(preview.boundaryNote) +
+      '</div><dl class="techList">' +
+      rows
+        .map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>")
+        .join("") +
+      "</dl>",
+    [
+      ["取消", () => modal.close()],
+      [
+        "确认继续",
+        () => {
+          if (preview.type === "doneack-session/1") {
+            const clean = preview.parsed;
+            if (clean.historySummary && workspaceHistory) {
+              try {
+                const merged = mergeHistory(workspaceHistory, clean.historySummary, data.workspace);
+                saveWorkspaceHistory(merged);
+              } catch (err) {
+                toast("历史部分未能合并：" + err.message);
+              }
+            }
+            if (preview.sameRevision) {
+              boardState().lastPacket = "edited";
+              boardState().annotations = clean.annotations;
+              dirty();
+              modal.close();
+              renderBoard();
+              toast("已恢复同一版本的本次验收进度");
+              return;
+            }
+            modal.close();
+            showRoundComparison(preview.comparison, "preview", clean.roundSnapshot);
+            return;
+          }
+          if (preview.type === "doneack-round/1") {
+            modal.close();
+            showRoundComparison(preview.comparison, "preview", preview.parsed);
+            return;
+          }
+          if (preview.type === "doneack-history/1") {
+            const merged = mergeHistory(workspaceHistory, preview.parsed, data.workspace);
+            const saved = saveWorkspaceHistory(merged);
+            modal.close();
+            if (saved.ok) {
+              updateHistoryTabBadge();
+              if (!$("historyView").hidden) renderHistory();
+              toast("已恢复并合并历史备份");
+            } else {
+              toast(saved.message);
+            }
+            return;
+          }
+          if (preview.type === "doneack-review/1") {
+            boardState().annotations = preview.parsed;
+            dirty();
+            modal.close();
+            view = "all";
+            renderBoard();
+            toast("已读取客户验收结果");
+            return;
+          }
+          if (preview.type === "doneack-draft/1") {
+            custom = preview.parsed;
+            dirty();
+            modal.close();
+            index = 0;
+            view = "all";
+            changeTab(true);
+            renderBoard();
+            toast("已载入独立人工验收草稿");
+          }
+        },
+        "primary",
+      ],
+    ],
+  );
+}
+
+$("unifiedImportFile").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 5 * 1024 * 1024) {
+      throw Error(formatUserError("文件过大。", "超过 5 MB 安全导入上限。", "请选择 DoneAck 导出的原始备份文件。"));
+    }
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      throw Error(formatUserError("文件无法解析。", "文件内容不是有效的 JSON。", "请选择未损坏的 DoneAck 导出文件。"));
+    }
+    const preview = buildImportPreview(payload, {
+      isCustom: Boolean(custom),
+      workspace: data.workspace,
+      revision: plan().revision,
+      title: plan().title,
+      criteria: items(),
+      hasDraft: Object.keys(boardState().annotations || {}).length > 0,
+      validateReplyFn: validateReply,
+      restoreDraftFn: restoreDraft,
+    });
+    showUnifiedImportPreview(preview);
+  } catch (err) {
+    if ($("importStatus")) text("importStatus", err.message);
+    toast(err.message);
+  }
+};
+
 function operations() {
   if (fileBusy) return toast("请等待截图处理完成");
+  const syncInfo = !custom ? currentSyncStatus() : describeSyncStatus({ isCustom: true });
   dialog(
-    "回执与清单",
-    '<p>JSON 回执记录每一项的决定和说明。对方可以在独立验收页下载回执，再发回给你。</p><p>只接收同一版的回执。导入会替换当前决定和验收说明，保留观察记录和截图。请先保存需要保留的旧回执。</p><p>清单仅含需求定义，不含验收结果。</p><p id="importStatus" role="status"></p>',
+    "保存、恢复与回执",
+    '<p><span class="syncBadge ' + esc(syncInfo.code) + '">' + esc(syncInfo.label) + '</span> ' +
+      esc(syncInfo.detail) + "</p>" +
+      '<p><b>读取客户验收结果</b>：导入客户从验收页下载的 <code>DoneAck.review.json</code>（仅含验收决定与说明，不含代码）。</p>' +
+      '<p><b>清单</b>：仅含需求定义，不含验收结果。<b>切勿</b>将存档、历史或上轮记录发给客户。</p>' +
+      '<p id="importStatus" role="status"></p>',
     [
       ...(custom
         ? [
@@ -1539,7 +1691,7 @@ function operations() {
           );
         },
       ],
-      ["导入回执", () => $("receive").click()],
+      ["读取客户验收结果", () => $("receive").click()],
       [
         "下载回执",
         () =>
@@ -1553,15 +1705,19 @@ function operations() {
     ],
   );
   $("body").insertAdjacentHTML("beforeend",
-    '<h3>返工复验</h3>' + (custom
-      ? '<p>保留观察和截图，记录退回原因。建议先保存草稿。</p><button class="basic" id="retry">新一轮验收</button>'
-      : '<p>先保存本轮，再在新报告中读取。仅保留跟踪内容与执行记录未变的观察和截图。文件含内部意见，请保存在仓库外，勿发给客户。</p><button class="basic" id="saveRound">保存本轮记录</button> <button class="basic" id="loadRound">读取上轮记录</button> <button class="basic" id="exportHistory">导出复验历史</button> <button class="basic" id="importHistory">导入复验历史</button>'));
+    '<h3>继续验收与历史备份</h3>' + (custom
+      ? '<p>保留观察和截图，记录退回原因。建议先保存草稿。你也可以选择「继续上次验收」自动识别草稿或客户回执。</p><button class="basic" id="retry">新一轮验收</button> <button class="basic" id="unifiedImport">继续上次验收</button>'
+      : '<p><b>保存本次验收</b>：打包本轮观察、截图、说明与轻量历史为 <code>DoneAck.session.json</code>（含完整性校验摘要，非数字签名；仅供内部备份，勿发给客户）。<b>继续上次验收</b>：自动识别存档、历史备份、上轮记录、客户回执或草稿，确认前不会改动当前内容。</p>' +
+        '<div class="historyActions"><button class="primary" id="saveSession">保存本次验收</button> <button class="basic" id="unifiedImport">继续上次验收</button> <button class="basic" id="saveRound">保存兼容轮次</button> <button class="basic" id="loadRound">读取旧版轮次</button> <button class="basic" id="exportHistory">备份全部历史</button> <button class="basic" id="importHistory">恢复历史备份</button></div>'));
   if (custom) {
     $("retry").onclick = () => startRound(Object.fromEntries(items().map((r) => [
       r.id, { evidence: ann(r).evidence, photo: ann(r).photo,
         previous: verdict(r) === "rework" ? ann(r).note : "", decision: "pending" },
     ])));
+    $("unifiedImport").onclick = () => $("unifiedImportFile").click();
   } else {
+    $("saveSession").onclick = saveSessionArchive;
+    $("unifiedImport").onclick = () => $("unifiedImportFile").click();
     $("saveRound").onclick = saveRound;
     $("loadRound").onclick = () => $("previousRound").click();
     $("exportHistory").onclick = exportHistoryFile;
@@ -2522,9 +2678,9 @@ $("share").onclick = () => {
   if (fileBusy) return toast("请等待截图处理完成");
   const packet = clientPacket();
   dialog(
-    "导出独立验收页",
+    "生成客户验收页",
     "<p>给验收人一份可以离线填写的 HTML。对方下载 JSON 回执后发回给你。每份新页面从待确认开始。</p>" +
-      '<div class="alert">包含项目名称、验收标准、执行摘要、观察记录和附图。请检查文字与图片中的隐私信息。不会打包源码、文件路径、命令标签、内部批注或你的验收说明。</div>' +
+      '<div class="alert">包含项目名称、验收标准、执行摘要、观察记录和附图。请检查文字与图片中的隐私信息。不会打包源码、文件路径、命令标签、内部批注、你的验收说明、复验历史或统一验收存档。</div>' +
       "<h3>" +
       esc(packet.title) +
       "</h3>" +

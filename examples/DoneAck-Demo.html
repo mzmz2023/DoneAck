@@ -2725,8 +2725,8 @@ textarea {
   <span class="push"></span>
   <span class="private"><span data-i="lock"></span>仅本地</span>
   <button class="iconBtn" id="help" title="使用帮助和快捷键" aria-label="使用帮助和快捷键"><span data-i="help"></span></button>
-  <button class="basic" id="handoff"><span data-i="files"></span>交接单</button>
-  <button class="primary" id="share"><span data-i="send"></span>导出验收页</button>
+  <button class="basic" id="handoff"><span data-i="files"></span>交接与返工</button>
+  <button class="primary" id="share"><span data-i="send"></span>生成客户验收页</button>
 </div></header>
 <main class="wrap">
   <div class="intro">
@@ -2806,6 +2806,7 @@ textarea {
 <input type="file" hidden id="receive" accept=".json,application/json">
 <input type="file" hidden id="previousRound" accept=".json,application/json">
 <input type="file" hidden id="historyFile" accept=".json,application/json">
+<input type="file" hidden id="unifiedImportFile" accept=".json,application/json">
 <dialog id="modal" aria-labelledby="title"><div class="dialogHead"><h2 id="title"></h2><button id="close" class="iconBtn" aria-label="关闭"><span data-i="x"></span></button></div><div class="content" id="body"></div><div class="actions" id="actions"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="application/json" id="report">{"workspace":"demo","project":"cedar-shop","branch":"feat/coupon-limit","fingerprint":"0000000000000000000000000000000000000000000000000000000000000000","planDigest":"1111111111111111111111111111111111111111111111111111111111111111","head":"6a34d12b","time":"2026-12-19T12:00:00+09:00","features":[{"name":"\u4f18\u60e0\u5238\u62b5\u6263","ids":["AC-01","AC-02","AC-03"]},{"name":"\u7ed3\u7b97\u660e\u7ec6","ids":["AC-04"]}],"checks":[{"time":"2026-12-19T11:53:00+09:00","end":"2026-12-19T11:53:00+09:00","name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"state":"current","criterion":"AC-03","id":"demo-3","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:52:00+09:00","end":"2026-12-19T11:52:00+09:00","name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"state":"current","criterion":"AC-02","id":"demo-2","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0},{"time":"2026-12-19T11:51:00+09:00","end":"2026-12-19T11:51:00+09:00","name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"state":"current","criterion":"AC-01","id":"demo-1","kind":"unittest","ran":1,"skipped":0,"expectedFailures":0}],"demo":true,"title":"\u4f18\u60e0\u5238\u7ed3\u7b97 \u00b7 \u4ea4\u4ed8\u9a8c\u6536","criteria":[{"id":"AC-01","feature":"\u4f18\u60e0\u5238\u62b5\u6263","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u5355\u5238\u4e0a\u9650","steps":["\u8d2d\u4e70 500 \u5143\u5546\u54c1","\u4f7f\u7528 15% \u7684\u4f18\u60e0\u5238","\u5e94\u62b5\u6263 30 \u5143\uff0c\u5b9e\u4ed8 470 \u5143"],"tests":["test_coupons.TestCoupon.test_cap"],"kind":"unittest","title":"\u5355\u5f20\u4f18\u60e0\u5238\u6700\u591a\u62b5\u6263 30 \u5143","how":"\u5148\u6309\u6298\u6263\u7387\u8ba1\u7b97\uff0c\u518d\u53d6\u62b5\u6263\u989d\u4e0e\u5355\u5238\u4e0a\u9650\u4e2d\u7684\u8f83\u5c0f\u503c\uff0c\u6700\u540e\u9650\u5236\u5728\u5546\u54c1\u91d1\u989d\u4ee5\u5185\u3002","links":["checkout/coupons.py","config/defaults.json","tests/test_coupons.py"],"unmet":[],"result":{"name":"\u5355\u5f20\u5238\u62b5\u6263\u4e0a\u9650","code":0,"time":"2026-12-19T11:51:00+09:00","ran":1,"skipped":0,"id":"demo-1","cases":{"test_coupons.TestCoupon.test_cap":"passed"},"pending":[],"assertions":{"test_coupons.TestCoupon.test_cap":1},"weakened":[],"origins":{"test_coupons.TestCoupon.test_cap":"tests/test_coupons.py"},"sources":{"test_coupons.TestCoupon.test_cap":"tests/test_coupons.py"}},"status":"ready","evidenceKey":"demo-evidence-1"},{"id":"AC-02","feature":"\u4f18\u60e0\u5238\u62b5\u6263","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u8d77\u7528\u95e8\u69db","steps":["\u9009\u8d2d 149.99 \u5143\u5546\u54c1","\u5c1d\u8bd5\u7528\u5238\uff0c\u5e94\u65e0\u6cd5\u62b5\u6263","\u518d\u52a0 1 \u5206\u94b1\uff0c\u5e94\u80fd\u7528\u5238"],"tests":["test_coupons.TestCoupon.test_threshold"],"kind":"unittest","title":"\u5546\u54c1\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u5dee 1 \u5206\u4e0d\u53ef\u7528","how":"\u7528\u5546\u54c1\u5c0f\u8ba1\u4e0e\u4ee5\u5206\u4e3a\u5355\u4f4d\u7684\u95e8\u69db\u6bd4\u8f83\u3002\u6838\u5bf9 14999 \u548c 15000 \u4e24\u4e2a\u8fb9\u754c\u503c\u3002","links":["checkout/coupons.py","tests/test_coupons.py"],"unmet":[],"result":{"name":"\u8d77\u7528\u95e8\u69db\u8fb9\u754c","code":0,"time":"2026-12-19T11:52:00+09:00","ran":1,"skipped":0,"id":"demo-2","cases":{"test_coupons.TestCoupon.test_threshold":"passed"},"pending":[],"assertions":{"test_coupons.TestCoupon.test_threshold":2},"weakened":[],"origins":{"test_coupons.TestCoupon.test_threshold":"tests/test_coupons.py"},"sources":{"test_coupons.TestCoupon.test_threshold":"tests/test_coupons.py"}},"status":"ready","evidenceKey":"demo-evidence-2"},{"id":"AC-03","feature":"\u4f18\u60e0\u5238\u62b5\u6263","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u5f02\u5e38\u6298\u6263\u4fdd\u62a4","steps":["\u9009\u8d2d 100 \u5143\u5546\u54c1","\u4f7f\u7528\u6298\u6263\u7387\u4e3a \u221210% \u7684\u5238","\u5e94\u62b5\u6263 0 \u5143\uff0c\u5b9e\u4ed8\u4ecd\u4e3a 100 \u5143"],"tests":["test_coupons.TestCoupon.test_negative_rate"],"kind":"unittest","title":"\u8d1f\u6298\u6263\u7387\u4e0d\u5e94\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0","how":"\u68c0\u67e5\u8d1f\u6298\u6263\u7387\u8def\u5f84\u3002\u5f53\u524d\u8ba1\u7b97\u53ea\u9650\u5236\u6298\u6263\u4e0a\u9650\uff0c\u8d1f\u62b5\u6263\u989d\u4f1a\u8ba9\u5b9e\u4ed8\u91d1\u989d\u589e\u52a0\u3002","links":["checkout/coupons.py","tests/test_coupons.py"],"unmet":["test_coupons.TestCoupon.test_negative_rate"],"result":{"name":"\u8d1f\u6298\u6263\u7387\u4fdd\u62a4","code":1,"time":"2026-12-19T11:53:00+09:00","ran":1,"skipped":0,"id":"demo-3","cases":{"test_coupons.TestCoupon.test_negative_rate":"failed"},"pending":["test_coupons.TestCoupon.test_negative_rate"],"assertions":{"test_coupons.TestCoupon.test_negative_rate":1},"weakened":[],"origins":{"test_coupons.TestCoupon.test_negative_rate":"tests/test_coupons.py"},"sources":{"test_coupons.TestCoupon.test_negative_rate":"tests/test_coupons.py"}},"status":"failed","evidenceKey":"demo-evidence-3"},{"id":"AC-04","feature":"\u7ed3\u7b97\u660e\u7ec6","source":"\u793a\u4f8b\u9700\u6c42 \u00b7 \u7ed3\u7b97\u9875","steps":["\u628a\u5546\u54c1\u52a0\u5165\u8d2d\u7269\u8f66","\u9009\u62e9\u914d\u9001\u65b9\u5f0f\u5e76\u7528\u5238","\u6838\u5bf9\u7ed3\u7b97\u9875\u7684\u4e09\u884c\u91d1\u989d"],"kind":"manual","title":"\u7ed3\u7b97\u9875\u5206\u522b\u5c55\u793a\u5546\u54c1\u91d1\u989d\u3001\u8fd0\u8d39\u548c\u4f18\u60e0\u91d1\u989d","how":"\u8ba2\u5355\u8ba1\u7b97\u5148\u6263\u4f18\u60e0\u518d\u52a0\u8fd0\u8d39\u3002\u91d1\u989d\u662f\u5426\u5206\u884c\u5c55\u793a\uff0c\u8fd8\u9700\u6253\u5f00\u7ed3\u7b97\u9875\u6838\u5bf9\u3002","links":["checkout/orders.py"],"status":"manual","evidenceKey":"demo-evidence-4"}],"revision":"DEMO-030","base":"\u4f18\u60e0\u5238\u6539\u9020\u524d","detail":"\u6f14\u793a\u5feb\u7167","files":[{"path":"checkout/coupons.py","status":"M","test":false,"plus":9,"minus":3,"rows":[["h",0,0,"@@ -6,15 +6,21 @@"],[" ",6,6,"class Coupon:"],[" ",7,7,"    code: str"],[" ",8,8,"    percent: int"],["+",0,9,"    minimum: int = 0"],["+",0,10,"    max_discount: int | None = None"],[" ",9,11,""],[" ",10,12,""],[" ",11,13,"def coupon_discount(subtotal: int, coupon: Coupon) -\u003e int:"],["-",12,0,"    \"\"\"\u8ba1\u7b97\u4f18\u60e0\u91d1\u989d\u3002\"\"\""],["-",13,0,"    if subtotal \u003c= 0:"],["+",0,14,"    \"\"\"\u8fbe\u5230\u8d77\u7528\u95e8\u69db\u540e\uff0c\u6309\u4f18\u60e0\u5238\u4e0a\u9650\u8ba1\u7b97\u62b5\u6263\u91d1\u989d\u3002\"\"\""],["+",0,15,"    if subtotal \u003c coupon.minimum or subtotal \u003c= 0:"],[" ",14,16,"        return 0"],[" ",15,17,""],["+",0,18,"    # TODO: \u5904\u7406\u8d1f\u6298\u6263\u7387"],[" ",16,19,"    discount = subtotal * coupon.percent // 100"],["-",17,0,"    return discount"],["+",0,20,"    if coupon.max_discount is not None:"],["+",0,21,"        discount = min(discount, coupon.max_discount)"],["+",0,22,""],["+",0,23,"    return min(discount, subtotal)"],[" ",18,24,""],[" ",19,25,""],[" ",20,26,"def total_due(subtotal: int, coupon: Coupon) -\u003e int:"]],"reason":"","mode":"","partial":false},{"path":"checkout/orders.py","status":"M","test":false,"plus":5,"minus":2,"rows":[["h",0,0,"@@ -1,6 +1,9 @@"],[" ",1,1,"from .coupons import total_due"],[" ",2,2,""],[" ",3,3,""],["-",4,0,"def order_total(items, coupon):"],["+",0,4,"def order_total(items, coupon, shipping=0):"],["+",0,5,"    \"\"\"\u8fd0\u8d39\u5355\u72ec\u7ed3\u7b97\uff0c\u4e0d\u53c2\u4e0e\u4f18\u60e0\u3002\"\"\""],[" ",5,6,"    amount = sum(items)"],["-",6,0,"    return total_due(amount, coupon)"],["+",0,7,"    if not coupon:"],["+",0,8,"        return amount + shipping"],["+",0,9,"    return total_due(amount, coupon) + shipping"]],"reason":"","mode":"","partial":false},{"path":"config/defaults.json","status":"M","test":false,"plus":3,"minus":1,"rows":[["h",0,0,"@@ -1,4 +1,6 @@"],[" ",1,1,"{"],[" ",2,2,"  \"currency\": \"CNY\","],["-",3,0,"  \"discount\": 10"],["+",0,3,"  \"discount\": 15,"],["+",0,4,"  \"minimum\": 15000,"],["+",0,5,"  \"max_discount\": 3000"],[" ",4,6,"}"]],"reason":"","mode":"","partial":false},{"path":"docs/coupons.md","status":"M","test":false,"plus":6,"minus":1,"rows":[["h",0,0,"@@ -1,3 +1,8 @@"],[" ",1,1,"# \u4f18\u60e0\u5238"],[" ",2,2,""],["-",3,0,"\u8ba2\u5355\u6309\u6574\u5355\u6bd4\u4f8b\u62b5\u6263\u3002"],["+",0,3,"\u8ba2\u5355\u6ee1 150 \u5143\u53ef\u7528\u5238\uff0c\u8fd0\u8d39\u4e0d\u8ba1\u5165\u95e8\u69db\u3002"],["+",0,4,"\u5355\u5f20\u5238\u6700\u591a\u51cf\u514d 30 \u5143\u3002"],["+",0,5,""],["+",0,6,"## \u6ce8\u610f"],["+",0,7,""],["+",0,8,"\u9000\u6b3e\u6309\u5b9e\u9645\u652f\u4ed8\u91d1\u989d\u8ba1\u7b97\u3002"]],"reason":"","mode":"","partial":false},{"path":"legacy/discount.py","status":"D","test":false,"plus":0,"minus":2,"rows":[["h",0,0,"@@ -1,2 +0,0 @@"],["-",1,0,"def discount(price, rate):"],["-",2,0,"    return price * rate // 100"]],"reason":"","mode":"","partial":false},{"path":"tests/test_coupons.py","status":"A","test":true,"plus":17,"minus":0,"rows":[["h",0,0,"@@ -0,0 +1,17 @@"],["+",0,1,"from unittest import TestCase"],["+",0,2,"from checkout.coupons import Coupon, coupon_discount"],["+",0,3,""],["+",0,4,""],["+",0,5,"class TestCoupon(TestCase):"],["+",0,6,"    def test_cap(self):"],["+",0,7,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,8,"        self.assertEqual(coupon_discount(50000, coupon), 3000)"],["+",0,9,""],["+",0,10,"    def test_threshold(self):"],["+",0,11,"        coupon = Coupon(\"MAY\", 15, 15000, 3000)"],["+",0,12,"        self.assertEqual(coupon_discount(14999, coupon), 0)"],["+",0,13,"        self.assertEqual(coupon_discount(15000, coupon), 2250)"],["+",0,14,""],["+",0,15,"    def test_negative_rate(self):"],["+",0,16,"        coupon = Coupon(\"INVALID\", -10)"],["+",0,17,"        self.assertEqual(coupon_discount(10000, coupon), 0)"]],"reason":"","mode":"","partial":false}],"structure":[{"path":".gitignore","role":"\u5176\u4ed6","symbols":[],"deleted":false},{"path":"checkout/coupons.py","role":"\u5b9e\u73b0","symbols":[[6,"Coupon"],[13,"coupon_discount"],[26,"total_due"]],"deleted":false,"findings":[{"line":18,"title":"\u5f85\u529e\u6807\u8bb0","advice":"\u786e\u8ba4\u662f\u5426\u6d89\u53ca\u672c\u6b21\u4ea4\u4ed8\uff0c\u6309\u9700\u6c42\u5b9e\u9645\u8d70\u4e00\u904d\u6b64\u5206\u652f\u3002"}]},{"path":"checkout/orders.py","role":"\u5b9e\u73b0","symbols":[[4,"order_total"]],"deleted":false,"imports":[{"path":"checkout/coupons.py","line":1}]},{"path":"config/defaults.json","role":"\u914d\u7f6e\u4e0e\u6570\u636e","symbols":[],"deleted":false},{"path":"docs/coupons.md","role":"\u6587\u6863","symbols":[],"deleted":false},{"path":"doneack.json","role":"\u914d\u7f6e\u4e0e\u6570\u636e","symbols":[],"deleted":false},{"path":"tests/test_coupons.py","role":"\u6d4b\u8bd5","symbols":[[5,"TestCoupon"],[6,"test_cap"],[10,"test_threshold"],[15,"test_negative_rate"]],"deleted":false,"imports":[{"path":"checkout/coupons.py","line":2}]},{"path":"legacy/discount.py","role":"\u5b9e\u73b0","symbols":[],"deleted":true}],"id":"demo-0.3","history":{"schema":"doneack-history/1","workspace":"demo","project":"cedar-shop","limit":3,"extensions":[],"rounds":[]}}</script>
@@ -4852,6 +4853,23 @@ let historyCorruptRaw = "";
 let historyCorruptDeferred = false;
 let lastWrittenHistoryRaw = null;
 let historyNotice = "";
+let historyExportedBackup = false;
+
+function currentSyncStatus() {
+  const embeddedRounds = Array.isArray(data.history?.rounds) ? data.history.rounds.length : 0;
+  const localRounds = Array.isArray(workspaceHistory?.rounds) ? workspaceHistory.rounds.length : 0;
+  const embeddedIds = new Set((data.history?.rounds || []).map((r) => r.id));
+  const localUnsynced = (workspaceHistory?.rounds || []).some((r) => !embeddedIds.has(r.id));
+  return describeSyncStatus({
+    isCustom: Boolean(custom),
+    cacheState: historyCacheState,
+    exportedBackup: historyExportedBackup,
+    embeddedRoundCount: embeddedRounds,
+    localRoundCount: localRounds,
+    embeddedMatchesLocal: !localUnsynced && embeddedRounds === localRounds && localRounds > 0,
+    hasLocalUnsyncedChanges: localUnsynced,
+  });
+}
 let historyFilter = "all";
 let historySelectedId = "";
 let historyFileBusy = false;
@@ -5284,6 +5302,8 @@ function exportHistoryFile() {
     JSON.stringify(workspaceHistory, null, 2),
     "application/json",
   );
+  historyExportedBackup = true;
+  if (!$("historyView").hidden) renderHistory();
 }
 
 function openExtendLimitDialog() {
@@ -5467,14 +5487,24 @@ function renderHistory() {
       .join("") +
     "</section>";
 
+  const syncInfo = currentSyncStatus();
   const toolbarHtml =
     '<div class="historyBar">' +
     '<button id="histSave" class="basic">保存当前轮次摘要</button>' +
-    '<button id="histExport" class="basic">导出复验历史</button>' +
-    '<button id="histImport" class="basic">导入复验历史</button>' +
+    '<button id="histExport" class="basic">备份全部历史</button>' +
+    '<button id="histImport" class="basic">恢复历史备份</button>' +
     '<button id="histLimit" class="basic">调整返工上限</button>' +
     '<span class="push"></span>' +
-    '<small>历史仅保存在本地私有区，不替代实时工作区检查，绝不进入客户验收页。</small>' +
+    '<span id="historySyncBadge" class="syncBadge ' +
+    esc(syncInfo.code) +
+    '" title="' +
+    esc(syncInfo.detail) +
+    '">' +
+    esc(syncInfo.label) +
+    "</span>" +
+    '<small>' +
+    esc(syncInfo.detail) +
+    "</small>" +
     "</div>";
 
   const timelineHtml =
@@ -6052,6 +6082,360 @@ function computeNextStep(ctx) {
       : "你可以导出客户验收结果；若需核对最新代码，请在桌面工作台或 CLI 运行最终验收检查。",
     primary: { id: "export", label: "导出验收结果" },
     secondary: null,
+  };
+}
+
+// Unified session archive (doneack-session/1) and content-based import auto-recognition.
+// Uses pure synchronous SHA-256 for accidental-corruption integrity checks ONLY
+// (NOT digital signatures, authentication, or tamper-proof proof).
+// Strictly internal: never usable as a customer receipt and never exported to client pages.
+
+const SESSION_SCHEMA = "doneack-session/1";
+const SESSION_MAX_BYTES = 5 * 1024 * 1024;
+const SESSION_MAX_PHOTO_TOTAL = 2800000;
+
+const IMPORT_TYPE_LABELS = {
+  "doneack-session/1": "统一验收存档（内部）",
+  "doneack-round/1": "上一次验收记录（内部）",
+  "doneack-history/1": "复验历史备份（内部）",
+  "doneack-review/1": "客户验收结果（回执）",
+  "doneack-draft/1": "独立人工验收草稿（内部）",
+};
+
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+function utf8Bytes(str) {
+  if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(str);
+  const out = [];
+  for (let i = 0; i < str.length; i++) {
+    let c = str.charCodeAt(i);
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    else if (c >= 0xd800 && c < 0xdc00 && i + 1 < str.length) {
+      const c2 = str.charCodeAt(++i);
+      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));
+      out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    } else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+  }
+  return Uint8Array.from(out);
+}
+
+function sha256Hex(text) {
+  const bytes = utf8Bytes(String(text ?? ""));
+  const bitLen = bytes.length * 8;
+  const padLen = ((bytes.length + 9 + 63) & ~63);
+  const padded = new Uint8Array(padLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  const hi = Math.floor(bitLen / 0x100000000);
+  const lo = bitLen >>> 0;
+  view.setUint32(padLen - 8, hi, false);
+  view.setUint32(padLen - 4, lo, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rrot = (x, n) => (x >>> n) | (x << (32 - n));
+
+  for (let offset = 0; offset < padLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rrot(w[i - 15], 7) ^ rrot(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rrot(w[i - 2], 17) ^ rrot(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rrot(e, 6) ^ rrot(e, 11) ^ rrot(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rrot(a, 2) ^ rrot(a, 13) ^ rrot(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((n) => n.toString(16).padStart(8, "0"))
+    .join("");
+}
+
+function canonicalSessionBody(session) {
+  return JSON.stringify({
+    schema: session.schema,
+    workspace: session.workspace,
+    project: session.project,
+    title: session.title,
+    revision: session.revision,
+    savedAt: session.savedAt,
+    progress: session.progress,
+    roundSnapshot: session.roundSnapshot,
+    annotations: session.annotations,
+    historySummary: session.historySummary,
+  });
+}
+
+function buildSessionArchive(input) {
+  const criteria = input.criteria || [];
+  const anns = input.annotations || {};
+  const roundRows = criteria.map((r) => {
+    const a = anns[r.id] || {};
+    const v =
+      a.decision === "rework"
+        ? "rework"
+        : a.decision === "accepted" && (r.status === "manual" || r.status === "ready")
+          ? "accepted"
+          : "pending";
+    return {
+      id: r.id,
+      title: r.title,
+      kind: r.kind,
+      key: r.evidenceKey ?? null,
+      evidence: typeof a.evidence === "string" ? a.evidence : "",
+      photo: typeof a.photo === "string" ? a.photo : "",
+      previous: v === "rework" && typeof a.note === "string" ? a.note : "",
+    };
+  });
+  const savedAnnotations = {};
+  for (const r of criteria) {
+    const a = anns[r.id] || {};
+    savedAnnotations[r.id] = {
+      evidence: typeof a.evidence === "string" ? a.evidence : "",
+      photo: typeof a.photo === "string" ? a.photo : "",
+      note: typeof a.note === "string" ? a.note : "",
+      decision: ["pending", "accepted", "rework"].includes(a.decision) ? a.decision : "pending",
+      previous: typeof a.previous === "string" ? a.previous : "",
+    };
+  }
+  const progress = {
+    total: criteria.length,
+    accepted: roundRows.filter((_, i) => savedAnnotations[criteria[i].id].decision === "accepted" && (criteria[i].status === "manual" || criteria[i].status === "ready")).length,
+    rework: roundRows.filter((_, i) => savedAnnotations[criteria[i].id].decision === "rework").length,
+  };
+  progress.pending = progress.total - progress.accepted - progress.rework;
+  const body = {
+    schema: SESSION_SCHEMA,
+    workspace: input.workspace || "",
+    project: input.project || "",
+    title: input.title || "",
+    revision: input.revision || "",
+    savedAt: input.savedAt || new Date().toISOString(),
+    progress,
+    roundSnapshot: {
+      schema: "doneack-round/1",
+      workspace: input.workspace || "",
+      rows: roundRows,
+    },
+    annotations: savedAnnotations,
+    historySummary: input.historyDoc || null,
+  };
+  return {
+    ...body,
+    integrity: {
+      algorithm: "sha256",
+      digest: sha256Hex(canonicalSessionBody(body)),
+      note: "用于检测文件意外损坏，非数字签名或身份验证。",
+    },
+  };
+}
+
+function validateSessionArchive(payload, workspace) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw Error(formatUserError("无法读取存档文件。", "文件结构不是有效的 JSON 对象。", "请选择 DoneAck 导出的 .session.json 存档。"));
+  }
+  if (payload.schema !== SESSION_SCHEMA) {
+    throw Error(formatUserError("存档格式不兼容。", "这不是 doneack-session/1 统一验收存档。", "请确认文件来源后重新导入。"));
+  }
+  if (typeof workspace !== "string" || !workspace || payload.workspace !== workspace) {
+    throw Error(formatUserError("无法恢复其他项目的存档。", "存档所属工作区与当前项目不一致。", "请切换到对应项目后再恢复。"));
+  }
+  if (typeof payload.revision !== "string" || !payload.revision) {
+    throw Error(formatUserError("存档缺少版本标识。", "文件可能已损坏或不完整。", "请重新导出当前项目存档。"));
+  }
+  if (
+    !payload.integrity ||
+    payload.integrity.algorithm !== "sha256" ||
+    typeof payload.integrity.digest !== "string" ||
+    !/^[0-9a-f]{64}$/.test(payload.integrity.digest)
+  ) {
+    throw Error(formatUserError("存档缺少完整性校验摘要。", "文件可能已被截断或手动修改。", "请选择完整的原始存档文件。"));
+  }
+  const actualDigest = sha256Hex(canonicalSessionBody(payload));
+  if (actualDigest !== payload.integrity.digest) {
+    throw Error(formatUserError("存档完整性校验未通过。", "文件内容与校验摘要不一致，可能已损坏或被修改。", "请勿继续使用该文件，改用其他完整备份。"));
+  }
+  const roundRows = validateRound(payload.roundSnapshot, workspace);
+  let histDoc = null;
+  if (payload.historySummary !== null && payload.historySummary !== undefined) {
+    histDoc = validateHistory(payload.historySummary, workspace);
+  }
+  let photoSize = 0;
+  const cleanAnns = {};
+  if (payload.annotations && typeof payload.annotations === "object" && !Array.isArray(payload.annotations)) {
+    for (const row of roundRows) {
+      const a = payload.annotations[row.id];
+      if (!a || typeof a !== "object" || Array.isArray(a)) continue;
+      const evidence = typeof a.evidence === "string" && a.evidence.length <= 1600 ? a.evidence : "";
+      const note = typeof a.note === "string" && a.note.length <= 1600 ? a.note : "";
+      const previous = typeof a.previous === "string" && a.previous.length <= 1600 ? a.previous : "";
+      const photo = typeof a.photo === "string" && a.photo && validPhoto(a.photo) ? a.photo : "";
+      if ((photoSize += photo.length) > SESSION_MAX_PHOTO_TOTAL) {
+        throw Error(formatUserError("存档内截图总体积超限。", "文件超出安全导入限制。", "请清理旧截图后重新保存。"));
+      }
+      const decision = ["pending", "accepted", "rework"].includes(a.decision) ? a.decision : "pending";
+      cleanAnns[row.id] = { evidence, note, previous, photo, decision };
+    }
+  }
+  return {
+    schema: SESSION_SCHEMA,
+    workspace: payload.workspace,
+    project: typeof payload.project === "string" ? payload.project : "",
+    title: typeof payload.title === "string" ? payload.title : "",
+    revision: payload.revision,
+    savedAt: typeof payload.savedAt === "string" ? payload.savedAt : "",
+    roundSnapshot: { schema: "doneack-round/1", workspace, rows: roundRows },
+    annotations: cleanAnns,
+    historySummary: histDoc,
+  };
+}
+
+function detectImportType(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "unknown";
+  if (payload.schema === "doneack-session/1") return "doneack-session/1";
+  if (payload.schema === "doneack-round/1") return "doneack-round/1";
+  if (payload.schema === "doneack-history/1") return "doneack-history/1";
+  if (payload.schema === "doneack-review/1") return "doneack-review/1";
+  if (payload.schema === "doneack-draft/1") return "doneack-draft/1";
+  return "unknown";
+}
+
+function buildImportPreview(payload, ctx) {
+  const type = detectImportType(payload);
+  if (type === "unknown") {
+    throw Error(
+      formatUserError(
+        "无法识别这份文件。",
+        "内容不是受支持的 DoneAck 验收存档、历史备份、上一次验收记录、客户回执或草稿。",
+        "请确认是否选择了正确的 JSON 文件。",
+      ),
+    );
+  }
+  const isCustom = Boolean(ctx.isCustom);
+  const currentCriteria = ctx.criteria || [];
+  const workspace = ctx.workspace || "";
+  const hasDraft = Boolean(ctx.hasDraft);
+
+  if (type === "doneack-session/1") {
+    if (isCustom) {
+      throw Error(formatUserError("当前为独立人工验收模式。", "统一验收存档包含 Git 项目状态，不能导入独立模式。", "请先切回原 Git 报告再恢复。"));
+    }
+    const clean = validateSessionArchive(payload, workspace);
+    const sameRevision = clean.revision === ctx.revision;
+    const comparison = compareRounds(clean.roundSnapshot, currentCriteria, workspace);
+    return {
+      type,
+      typeLabel: IMPORT_TYPE_LABELS[type],
+      title: clean.title || clean.project || "当前项目",
+      workspace: clean.workspace,
+      savedAt: clean.savedAt,
+      recoverable: sameRevision ? currentCriteria.length : comparison.counts.matched,
+      unrecoverable: sameRevision ? 0 : Math.max(0, comparison.rows.length - comparison.counts.matched),
+      invalidatedCount: sameRevision ? 0 : comparison.counts.evidenceChanged + comparison.counts.changed + comparison.counts.removed,
+      replacesDraft: hasDraft,
+      sameRevision,
+      boundaryNote: sameRevision
+        ? "与当前报告版本一致，可恢复观察、截图和说明；存档不能充当客户回执。"
+        : "代码或报告版本已变化：所有决定将重置为「待确认」，旧观察和截图仅在文件与检查结果未变时沿用，存档不能充当客户回执。",
+      parsed: clean,
+      comparison,
+    };
+  }
+
+  if (type === "doneack-round/1") {
+    if (isCustom) {
+      throw Error(formatUserError("当前为独立人工验收模式。", "上一次验收记录仅用于 Git 报告。", "请先切回原 Git 报告再继续验收。"));
+    }
+    const comparison = compareRounds(payload, currentCriteria, workspace);
+    return {
+      type,
+      typeLabel: IMPORT_TYPE_LABELS[type],
+      title: ctx.title || "当前项目",
+      workspace: payload.workspace || "",
+      savedAt: "",
+      recoverable: comparison.counts.reusable,
+      unrecoverable: comparison.counts.evidenceChanged + comparison.counts.changed + comparison.counts.removed + comparison.counts.unknown,
+      invalidatedCount: comparison.counts.evidenceChanged + comparison.counts.changed + comparison.counts.removed,
+      replacesDraft: hasDraft,
+      boundaryNote: "将进入复验对照预览；取消不会修改当前内容。确认开始复验后，所有决定将重置为「待确认」。",
+      parsed: payload,
+      comparison,
+    };
+  }
+
+  if (type === "doneack-history/1") {
+    if (isCustom) {
+      throw Error(formatUserError("当前为独立人工验收模式。", "复验历史备份仅用于 Git 报告。", "请先切回原 Git 报告再恢复历史。"));
+    }
+    const incoming = validateHistory(payload, workspace);
+    return {
+      type,
+      typeLabel: IMPORT_TYPE_LABELS[type],
+      title: incoming.project || ctx.title || "当前项目",
+      workspace: incoming.workspace,
+      savedAt: incoming.rounds.length ? incoming.rounds[incoming.rounds.length - 1].createdAt || "" : "",
+      recoverable: incoming.rounds.length,
+      unrecoverable: 0,
+      invalidatedCount: 0,
+      replacesDraft: false,
+      boundaryNote: "仅幂等合并复验历史与调整记录，不会覆盖当前观察、截图或人工决定，也不能替代实时工作区检查。",
+      parsed: incoming,
+    };
+  }
+
+  if (type === "doneack-review/1") {
+    const votes = ctx.validateReplyFn(payload);
+    return {
+      type,
+      typeLabel: IMPORT_TYPE_LABELS[type],
+      title: payload.title || ctx.title || "当前项目",
+      workspace: workspace || "（独立模式无工作区标识）",
+      savedAt: "",
+      recoverable: Object.keys(votes).length,
+      unrecoverable: 0,
+      invalidatedCount: 0,
+      replacesDraft: true,
+      boundaryNote: "回执只会更新本版本的验收说明和决定，保留现有观察记录与截图；不会导入或绕过复验历史。",
+      parsed: votes,
+    };
+  }
+
+  // doneack-draft/1
+  const draft = ctx.restoreDraftFn(payload.draft);
+  return {
+    type,
+    typeLabel: IMPORT_TYPE_LABELS[type],
+    title: draft.title,
+    workspace: "独立人工验收（无仓库绑定）",
+    savedAt: "",
+    recoverable: draft.criteria.length,
+    unrecoverable: 0,
+    invalidatedCount: 0,
+    replacesDraft: true,
+    boundaryNote: "将载入独立人工验收草稿，不会影响 Git 报告，也不能作为已签收回执使用。",
+    parsed: draft,
   };
 }
 
@@ -7546,11 +7930,163 @@ $("previousRound").onchange = async (e) => {
   }
 };
 
+function saveSessionArchive() {
+  const saved = recordCurrentRoundSnapshot("report");
+  if (!saved.ok) {
+    toast("已保存本次验收存档（提示：历史缓存未写入 — " + saved.message + "）");
+  }
+  const archive = buildSessionArchive({
+    workspace: data.workspace,
+    project: data.project,
+    title: plan().title,
+    revision: data.revision,
+    criteria: items(),
+    annotations: boardState().annotations,
+    historyDoc: workspaceHistory,
+  });
+  download(
+    "DoneAck.session.json",
+    JSON.stringify(archive, null, 2),
+    "application/json",
+  );
+  historyExportedBackup = true;
+  toast("已保存本次验收（DoneAck.session.json，仅供内部备份，勿发给客户）");
+}
+
+function showUnifiedImportPreview(preview) {
+  const hasConflictDraft = preview.replacesDraft;
+  const rows = [
+    ["记录类型", preview.typeLabel],
+    ["项目名称", preview.title],
+    ["所属工作区", preview.workspace || "（未记录）"],
+    ["记录时间", preview.savedAt ? when(preview.savedAt) : "未记录（旧版格式）"],
+    ["可恢复项目数", String(preview.recoverable)],
+    ["无法恢复项目数", String(preview.unrecoverable)],
+    ["将失效的旧证据", String(preview.invalidatedCount)],
+    ["是否替换当前草稿", hasConflictDraft ? "是（确认后替换）" : "否（仅追加/合并）"],
+  ];
+  dialog(
+    "确认恢复：" + preview.typeLabel,
+    '<div class="alert">' +
+      esc(preview.boundaryNote) +
+      '</div><dl class="techList">' +
+      rows
+        .map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>")
+        .join("") +
+      "</dl>",
+    [
+      ["取消", () => modal.close()],
+      [
+        "确认继续",
+        () => {
+          if (preview.type === "doneack-session/1") {
+            const clean = preview.parsed;
+            if (clean.historySummary && workspaceHistory) {
+              try {
+                const merged = mergeHistory(workspaceHistory, clean.historySummary, data.workspace);
+                saveWorkspaceHistory(merged);
+              } catch (err) {
+                toast("历史部分未能合并：" + err.message);
+              }
+            }
+            if (preview.sameRevision) {
+              boardState().lastPacket = "edited";
+              boardState().annotations = clean.annotations;
+              dirty();
+              modal.close();
+              renderBoard();
+              toast("已恢复同一版本的本次验收进度");
+              return;
+            }
+            modal.close();
+            showRoundComparison(preview.comparison, "preview", clean.roundSnapshot);
+            return;
+          }
+          if (preview.type === "doneack-round/1") {
+            modal.close();
+            showRoundComparison(preview.comparison, "preview", preview.parsed);
+            return;
+          }
+          if (preview.type === "doneack-history/1") {
+            const merged = mergeHistory(workspaceHistory, preview.parsed, data.workspace);
+            const saved = saveWorkspaceHistory(merged);
+            modal.close();
+            if (saved.ok) {
+              updateHistoryTabBadge();
+              if (!$("historyView").hidden) renderHistory();
+              toast("已恢复并合并历史备份");
+            } else {
+              toast(saved.message);
+            }
+            return;
+          }
+          if (preview.type === "doneack-review/1") {
+            boardState().annotations = preview.parsed;
+            dirty();
+            modal.close();
+            view = "all";
+            renderBoard();
+            toast("已读取客户验收结果");
+            return;
+          }
+          if (preview.type === "doneack-draft/1") {
+            custom = preview.parsed;
+            dirty();
+            modal.close();
+            index = 0;
+            view = "all";
+            changeTab(true);
+            renderBoard();
+            toast("已载入独立人工验收草稿");
+          }
+        },
+        "primary",
+      ],
+    ],
+  );
+}
+
+$("unifiedImportFile").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 5 * 1024 * 1024) {
+      throw Error(formatUserError("文件过大。", "超过 5 MB 安全导入上限。", "请选择 DoneAck 导出的原始备份文件。"));
+    }
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      throw Error(formatUserError("文件无法解析。", "文件内容不是有效的 JSON。", "请选择未损坏的 DoneAck 导出文件。"));
+    }
+    const preview = buildImportPreview(payload, {
+      isCustom: Boolean(custom),
+      workspace: data.workspace,
+      revision: plan().revision,
+      title: plan().title,
+      criteria: items(),
+      hasDraft: Object.keys(boardState().annotations || {}).length > 0,
+      validateReplyFn: validateReply,
+      restoreDraftFn: restoreDraft,
+    });
+    showUnifiedImportPreview(preview);
+  } catch (err) {
+    if ($("importStatus")) text("importStatus", err.message);
+    toast(err.message);
+  }
+};
+
 function operations() {
   if (fileBusy) return toast("请等待截图处理完成");
+  const syncInfo = !custom ? currentSyncStatus() : describeSyncStatus({ isCustom: true });
   dialog(
-    "回执与清单",
-    '<p>JSON 回执记录每一项的决定和说明。对方可以在独立验收页下载回执，再发回给你。</p><p>只接收同一版的回执。导入会替换当前决定和验收说明，保留观察记录和截图。请先保存需要保留的旧回执。</p><p>清单仅含需求定义，不含验收结果。</p><p id="importStatus" role="status"></p>',
+    "保存、恢复与回执",
+    '<p><span class="syncBadge ' + esc(syncInfo.code) + '">' + esc(syncInfo.label) + '</span> ' +
+      esc(syncInfo.detail) + "</p>" +
+      '<p><b>读取客户验收结果</b>：导入客户从验收页下载的 <code>DoneAck.review.json</code>（仅含验收决定与说明，不含代码）。</p>' +
+      '<p><b>清单</b>：仅含需求定义，不含验收结果。<b>切勿</b>将存档、历史或上轮记录发给客户。</p>' +
+      '<p id="importStatus" role="status"></p>',
     [
       ...(custom
         ? [
@@ -7596,7 +8132,7 @@ function operations() {
           );
         },
       ],
-      ["导入回执", () => $("receive").click()],
+      ["读取客户验收结果", () => $("receive").click()],
       [
         "下载回执",
         () =>
@@ -7610,15 +8146,19 @@ function operations() {
     ],
   );
   $("body").insertAdjacentHTML("beforeend",
-    '<h3>返工复验</h3>' + (custom
-      ? '<p>保留观察和截图，记录退回原因。建议先保存草稿。</p><button class="basic" id="retry">新一轮验收</button>'
-      : '<p>先保存本轮，再在新报告中读取。仅保留跟踪内容与执行记录未变的观察和截图。文件含内部意见，请保存在仓库外，勿发给客户。</p><button class="basic" id="saveRound">保存本轮记录</button> <button class="basic" id="loadRound">读取上轮记录</button> <button class="basic" id="exportHistory">导出复验历史</button> <button class="basic" id="importHistory">导入复验历史</button>'));
+    '<h3>继续验收与历史备份</h3>' + (custom
+      ? '<p>保留观察和截图，记录退回原因。建议先保存草稿。你也可以选择「继续上次验收」自动识别草稿或客户回执。</p><button class="basic" id="retry">新一轮验收</button> <button class="basic" id="unifiedImport">继续上次验收</button>'
+      : '<p><b>保存本次验收</b>：打包本轮观察、截图、说明与轻量历史为 <code>DoneAck.session.json</code>（含完整性校验摘要，非数字签名；仅供内部备份，勿发给客户）。<b>继续上次验收</b>：自动识别存档、历史备份、上轮记录、客户回执或草稿，确认前不会改动当前内容。</p>' +
+        '<div class="historyActions"><button class="primary" id="saveSession">保存本次验收</button> <button class="basic" id="unifiedImport">继续上次验收</button> <button class="basic" id="saveRound">保存兼容轮次</button> <button class="basic" id="loadRound">读取旧版轮次</button> <button class="basic" id="exportHistory">备份全部历史</button> <button class="basic" id="importHistory">恢复历史备份</button></div>'));
   if (custom) {
     $("retry").onclick = () => startRound(Object.fromEntries(items().map((r) => [
       r.id, { evidence: ann(r).evidence, photo: ann(r).photo,
         previous: verdict(r) === "rework" ? ann(r).note : "", decision: "pending" },
     ])));
+    $("unifiedImport").onclick = () => $("unifiedImportFile").click();
   } else {
+    $("saveSession").onclick = saveSessionArchive;
+    $("unifiedImport").onclick = () => $("unifiedImportFile").click();
     $("saveRound").onclick = saveRound;
     $("loadRound").onclick = () => $("previousRound").click();
     $("exportHistory").onclick = exportHistoryFile;
@@ -8579,9 +9119,9 @@ $("share").onclick = () => {
   if (fileBusy) return toast("请等待截图处理完成");
   const packet = clientPacket();
   dialog(
-    "导出独立验收页",
+    "生成客户验收页",
     "<p>给验收人一份可以离线填写的 HTML。对方下载 JSON 回执后发回给你。每份新页面从待确认开始。</p>" +
-      '<div class="alert">包含项目名称、验收标准、执行摘要、观察记录和附图。请检查文字与图片中的隐私信息。不会打包源码、文件路径、命令标签、内部批注或你的验收说明。</div>' +
+      '<div class="alert">包含项目名称、验收标准、执行摘要、观察记录和附图。请检查文字与图片中的隐私信息。不会打包源码、文件路径、命令标签、内部批注、你的验收说明、复验历史或统一验收存档。</div>' +
       "<h3>" +
       esc(packet.title) +
       "</h3>" +

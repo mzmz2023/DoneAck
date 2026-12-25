@@ -722,7 +722,7 @@ def extend_limit(root: Path, new_limit: int, reason: str):
     doc["extensions"].append(
         {
             "id": "ext-" + os.urandom(4).hex(),
-            "time": core.now(),
+            "time": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
             "fromLimit": old_limit,
             "toLimit": new_limit,
             "reason": reason,

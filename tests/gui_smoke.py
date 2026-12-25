@@ -170,17 +170,17 @@ def check(root, folder):
                          for r in app.report["criteria"]}}
     with patch.object(gui.filedialog, "askopenfilename", return_value=str(reply)):
         reply.write_text(json.dumps(payload), "utf8")
-        click("选择 JSON 回执")
+        click("读取客户验收结果")
         see("复核通过")
-        click("导入复验历史")
+        click("恢复历史备份")
         see("已同步复验历史")
         payload["votes"]["AC-03"]["decision"] = "rework"
         reply.write_text(json.dumps(payload), "utf8")
-        click("选择 JSON 回执")
+        click("读取客户验收结果")
         see("尚未通过")
         source.write_text("# changed", "utf8")
         try:
-            click("选择 JSON 回执")
+            click("读取客户验收结果")
         except gui.core.LensError as err:
             assert "不匹配" in str(err)
         else:

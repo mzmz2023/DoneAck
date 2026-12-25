@@ -624,6 +624,27 @@ class HistoryModuleTests(unittest.TestCase):
         info_rem = history.analyze(one_fail, removed_report)
         self.assertIn("AC-01", info_rem["unresolved"])
 
+    def test_session_archive_cannot_act_as_receipt(self):
+        from doneack import acceptance
+        sess = self.folder / "DoneAck.session.json"
+        sess.write_text(
+            json.dumps(
+                {
+                    "schema": "doneack-session/1",
+                    "workspace": "ws",
+                    "revision": "rev-1",
+                    "votes": {"AC-01": {"decision": "accepted", "note": "fake"}},
+                }
+            ),
+            "utf8",
+        )
+        fake_report = {
+            "revision": "rev-1",
+            "criteria": [{"id": "AC-01", "title": "t", "kind": "manual", "status": "manual"}],
+        }
+        with self.assertRaises(core.LensError):
+            acceptance.evaluate(fake_report, acceptance.read_receipt(sess))
+
 
 if __name__ == "__main__":
     unittest.main()

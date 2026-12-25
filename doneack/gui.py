@@ -823,11 +823,11 @@ class Workspace:
             button(bar, "确认调整", commit, True, side="right")
             button(bar, "取消", pop.destroy, side="right", padx=8)
 
-        button(actions, "选择 JSON 回执", verify, True)
-        button(actions, "导入复验历史", sync_history, padx=10)
+        button(actions, "读取客户验收结果", verify, True)
+        button(actions, "恢复历史备份", sync_history, padx=10)
         button(actions, "调整返工上限", adjust_limit, padx=4)
         button(actions, "打开审查报告", lambda: self.show(4), padx=10)
-        label(result, "请选择从验收页下载的回执，或导入浏览器导出的复验历史以同步至本机。", 14, MUTED, pady=14)
+        label(result, "提示：浏览器记录与桌面私有目录不会自动同步。请选择从验收页下载的回执，或导入浏览器导出的备份文件以同步至本机。", 14, MUTED, pady=14)
 
 
 def launch(repo=None):

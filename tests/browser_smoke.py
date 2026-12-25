@@ -1116,6 +1116,32 @@ def multi_round_history(browser, folder):
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f"history overflow at {w}px"
     page.set_viewport_size({"width": 1360, "height": 850})
 
+    # Milestone C: Unified session archive save/restore, content-based recognition, cancel safety, sync badge & zero customer leak
+    page.click("#boardTab")
+    page.click("#moreOps")
+    sess_path = folder / "renamed-archive.json"
+    download(page, "#saveSession", sess_path)
+    sess_obj = json.loads(sess_path.read_text("utf8"))
+    assert sess_obj["schema"] == "doneack-session/1"
+    assert sess_obj["integrity"]["algorithm"] == "sha256"
+    # Sync badge honestly reports backup exported
+    page.click("#close")
+    page.click("#historyTab")
+    expect(page.locator("#historySyncBadge")).to_contain_text("已生成可供桌面导入的备份")
+    # Unified import recognizes renamed file by content & cancel preserves draft
+    page.click("#boardTab")
+    page.click("#moreOps")
+    page.set_input_files("#unifiedImportFile", sess_path)
+    expect(page.locator("#title")).to_contain_text("统一验收存档")
+    page.get_by_role("button", name="取消").click()
+    page.locator("#board .criterion", has_text="AC-02").click()
+    expect(page.locator("#reason")).to_have_value("保留说明-A1")
+    # Client export contains ZERO session archive markers
+    page.click("#share")
+    sess_client = download(page, "#actions button:last-child", folder / "c-sess-check.html")
+    for leak in ["doneack-session/1", "historySummary", "roundSnapshot", "保留说明-A1"]:
+        assert leak not in sess_client, leak
+
     # Independent manual mode hides #historyTab and continues working cleanly
     page.click("#startNew")
     page.fill("#job", "独立手工检查")
@@ -1125,7 +1151,7 @@ def multi_round_history(browser, folder):
 
     assert not errors, errors
     page.close()
-    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, guidance, 6 viewports, privacy and mobile")
+    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, guidance, session archive, 6 viewports, privacy and mobile")
 
 
 if __name__ == "__main__":
