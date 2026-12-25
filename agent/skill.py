@@ -10,7 +10,7 @@ TEMPLATE = HERE / "skills" / "doneack"
 RUNTIME = (
     "__init__.py", "cli.py", "acceptance.py", "core.py", "hints.py", "features.py", "history.py",
     "unittest_runner.py",
-    "report.html", "report.js", "report.css", "board.js", "features.js", "history.js", "client.css",
+    "report.html", "report.js", "report.css", "board.js", "features.js", "history.js", "guidance.js", "client.css",
 )
 PROMPT = "用 $doneack 生成离线验收报告，列出缺失、失败或过期的证据，等待我确认。"
 

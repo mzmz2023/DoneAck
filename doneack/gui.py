@@ -346,17 +346,37 @@ class Workspace:
         label(info, r["title"], 21, INK, True, fill="x")
         hist_doc = r.get("history") or history.empty_history(r["workspace"], r["project"])
         hist_info = history.analyze(hist_doc, r)
-        hist_text = f" · 复验历史 第 {hist_info['current_round']} 轮（返工 {hist_info['rework_used']}/{hist_info['rework_limit']}）"
+        hist_text = f" · 第 {hist_info['current_round']} 轮（连续返工 {hist_info['rework_used']}/{hist_info['rework_limit']}）"
         if hist_info["paused"]:
             hist_text += " · 需人工介入"
-        label(info, "HEAD → 工作区     ·     最近读取 " + r["time"][11:19] + hist_text, 13,
+        label(info, "最近一次提交 → 当前项目     ·     最近读取 " + r["time"][11:19] + hist_text, 13,
               WARN if hist_info["paused"] else MUTED, pady=(5, 0))
-        stats = panel(self.body, pady=16)
         rows = r["criteria"]
+        failed_n = sum(x["status"] == "failed" for x in rows)
+        stale_n = sum(x["status"] == "stale" for x in rows)
+        miss_n = sum(x["status"] in ("missing", "incomplete") for x in rows)
+        if not rows:
+            guide_msg, guide_btn, guide_act = "这个项目还没有验收标准。先添加几条可以核对的结果。", "创建验收清单", lambda: self.show(1)
+        elif hist_info["paused"]:
+            guide_msg, guide_btn, guide_act = f"已暂停继续返工（{hist_info['stop_reasons'][0]}）。", "查看复验历史", lambda: self.generate(suffix="#history")
+        elif failed_n:
+            guide_msg, guide_btn, guide_act = f"有 {failed_n} 项功能未通过检查，暂时不能交付。请查看失败详情或运行复验。", "打开报告查看问题", self.generate
+        elif stale_n:
+            guide_msg, guide_btn, guide_act = f"项目已经修改，有 {stale_n} 项之前的检查结果需要重新验证。", "前往执行检查", lambda: self.show(3)
+        elif miss_n:
+            guide_msg, guide_btn, guide_act = f"还有 {miss_n} 项功能没有完成验证。请补齐对应检查。", "前往执行检查", lambda: self.show(3)
+        else:
+            guide_msg, guide_btn, guide_act = f"自动检查已通过，还有 {len(rows)} 项等待你人工确认。", "继续验收", self.generate
+        guide_card = panel(self.body, "#fff7f2" if (hist_info["paused"] or failed_n) else "#f1fbf7",
+                           pad=14, border=True, pady=(14, 0))
+        button(guide_card, guide_btn, guide_act, True, side="right")
+        label(guide_card, "建议下一步  ·  " + guide_msg, 13,
+              WARN if (hist_info["paused"] or failed_n) else INK, True)
+        stats = panel(self.body, pady=16)
         blocked = sum(x["status"] not in ("manual", "ready") for x in rows)
         for i, (title, number) in enumerate([("变更文件", len(r["files"])), ("验收项", len(rows)),
-                                             ("证据就绪", sum(x["status"] == "ready" for x in rows)),
-                                             ("证据阻塞", blocked)]):
+                                             ("检查通过待确认", sum(x["status"] == "ready" for x in rows)),
+                                             ("待处理或待重查", blocked)]):
             stats.columnconfigure(i, weight=1, uniform="stats")
             cell = tk.Frame(stats, bg=WHITE, padx=16, pady=12, highlightbackground=EDGE, highlightthickness=1)
             cell.grid(row=0, column=i, sticky="ew", padx=(0 if not i else 6, 0 if i==3 else 6))
@@ -364,7 +384,7 @@ class Workspace:
             label(cell, str(number), 25, [INK, INK, TEAL, WARN if blocked else INK][i], True)
         card = self.card(fill="both", expand=True)
         header = panel(card)
-        label(header, "验收项与证据", 17, INK, True, side="left")
+        label(header, "验收项与验证依据", 17, INK, True, side="left")
         flagged = sum(bool(f.get("findings")) for f in r["structure"])
         if flagged:
             label(header, f"项目拆解中有 {flagged} 个文件需复查", 13, WARN, side="left", padx=12)

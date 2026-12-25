@@ -1103,6 +1103,19 @@ def multi_round_history(browser, folder):
     assert "已保存本轮摘要" not in page.locator("#toast").inner_text()
     page.evaluate("() => { Storage.prototype.setItem = window.__s; }")
 
+    # Milestone B: Guidance card, collapsible tech details & multi-viewport zero horizontal overflow
+    page.click("#boardTab")
+    expect(page.locator("#guidanceCard")).to_be_visible()
+    expect(page.locator("#guidanceCard")).to_contain_text("说明：当前页面基于生成时的项目快照")
+    expect(page.locator("#inspector details.techDetails summary")).to_contain_text("查看技术详情")
+    for w, h in [(375, 812), (390, 844), (768, 1024), (1280, 800), (1440, 900), (1920, 1080)]:
+        page.set_viewport_size({"width": w, "height": h})
+        page.click("#boardTab")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f"board overflow at {w}px"
+        page.click("#historyTab")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f"history overflow at {w}px"
+    page.set_viewport_size({"width": 1360, "height": 850})
+
     # Independent manual mode hides #historyTab and continues working cleanly
     page.click("#startNew")
     page.fill("#job", "独立手工检查")
@@ -1112,7 +1125,7 @@ def multi_round_history(browser, folder):
 
     assert not errors, errors
     page.close()
-    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, privacy and mobile")
+    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, guidance, 6 viewports, privacy and mobile")
 
 
 if __name__ == "__main__":

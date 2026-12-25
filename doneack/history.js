@@ -631,7 +631,7 @@ function detectRepeatFailure(entries, workspace = "") {
       kind: "unchanged_resubmit",
       consecutiveFailures,
       consecutiveReworks,
-      detail: "跟踪文件、条目定义与执行记录均未变化（证据键一致），却重复提交复验。",
+      detail: "跟踪文件、验收要求和检查结果均未变化，却重复提交复验。",
     };
   }
 
@@ -1720,14 +1720,21 @@ function renderHistory() {
               esc(rnd.createdAt ? when(rnd.createdAt) : "时间未知（旧版记录）") +
               "</small></summary>" +
               '<div class="timelineMeta">' +
-              "<span>来源：" +
-              esc(rnd.source) +
+              "<span>" +
+              esc(plainSourceLabel(rnd.source)) +
               "</span>" +
-              (rnd.head ? "<span>HEAD：" + esc(rnd.head) + "</span>" : "") +
+              (rnd.head ? "<span>最近一次提交：" + esc(rnd.head) + "</span>" : "") +
               (rnd.branch ? "<span>分支：" + esc(rnd.branch) + "</span>" : "") +
               "<span>状态：" +
               esc(historyOutcomeLabels[rnd.outcome] || rnd.outcome) +
               "</span></div>" +
+              techDetailsHtml([
+                ["轮次标识", rnd.id],
+                ["数据来源", rnd.source],
+                ["HEAD", rnd.head || ""],
+                ["分支", rnd.branch || ""],
+                ["格式版本", HISTORY_SCHEMA],
+              ]) +
               (rnd.diff &&
               ["added", "removed", "changed", "evidenceChanged", "reusable"].some(
                 (k) => rnd.diff[k]?.length,
@@ -1871,16 +1878,7 @@ function renderHistory() {
       active.history
         .map((h, i) => {
           const prev = i > 0 ? active.history[i - 1] : null;
-          let evDelta = "首次出现";
-          if (prev) {
-            if (prev.title !== h.title || prev.kind !== h.kind) evDelta = "验收定义已变化";
-            else if (
-              historyValidEvidenceKey(prev.evidenceKey, data.workspace) &&
-              historyValidEvidenceKey(h.evidenceKey, data.workspace)
-            )
-              evDelta = prev.evidenceKey === h.evidenceKey ? "证据键未变" : "证据键已变化";
-            else evDelta = "证据变化无法判断";
-          }
+          const evDelta = plainEvidenceDelta(prev, h, data.workspace);
           return (
             '<article class="trackRow"><div class="roundRowHead"><b>' +
             esc(h.roundLabel) +
@@ -1893,7 +1891,7 @@ function renderHistory() {
             '">' +
             esc(historyDecisionStates[h.decision] || h.decision) +
             "</span><small>" +
-            esc(evDelta) +
+            esc(evDelta.label) +
             "</small></div>" +
             '<p class="roundMeta"><b>要求：</b>' +
             esc(h.title) +
@@ -1906,6 +1904,13 @@ function renderHistory() {
             (h.failureSummary
               ? '<p class="roundMeta"><b>失败摘要：</b>' + esc(h.failureSummary) + "</p>"
               : "") +
+            techDetailsHtml([
+              ["原始状态", h.evidenceStatus],
+              ["退出码", Number.isInteger(h.exitCode) ? h.exitCode : ""],
+              ["evidenceKey", h.evidenceKey ? String(h.evidenceKey).slice(0, 16) + "…" : ""],
+              ["失败用例", (h.failedCases || []).join("、")],
+              ["来源", h.source],
+            ]) +
             "</article>"
           );
         })

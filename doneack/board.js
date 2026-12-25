@@ -73,27 +73,21 @@ function badge(r) {
 }
 function detailText(r) {
   const result = r.result;
-  if (r.status === "manual") return "请按实际使用结果确认，并写下判断依据。";
+  if (r.status === "manual") return "需要人工确认：请按实际使用结果核对，并写下判断依据。";
   if (!result)
-    return (
-      "尚未记录检查，请按此编号执行 " +
-      (r.kind === "unittest" ? "test" : "check") +
-      " 并重新生成报告。"
-    );
-  if (r.status === "stale") return "文件、清单或运行时状态有变化。请重跑检查。";
+    return "尚未检查：还没有运行记录，请先完成检查并重新生成报告。";
+  if (r.status === "stale") return "项目已变化，需要重新检查：文件、清单或运行状态已修改。";
   if (r.status === "incomplete") return r.kind === "command"
-    ? "命令与原检查不符或旧记录缺少标识。请重跑原命令，变更检查请使用新编号。"
-    : "本次执行成功，但用例证据不完整。请重新验证。";
-  return (
-    (r.kind === "unittest"
-      ? "unittest · 有效用例 " +
-        (result.ran ?? 0) +
-        " · 跳过 " +
-        (result.skipped ?? 0)
-      : "命令执行") +
-    " · 退出码 " +
-    result.code
-  );
+    ? "验证不完整：命令与原检查不符或缺少标识，请重跑原命令；变更检查请使用新编号。"
+    : "验证不完整：必需测试未全部覆盖或未核实，请补齐验证后再确认。";
+  if (r.status === "failed")
+    return plainExitHint(result.code) + "（当前检查未通过，暂时不能接受）";
+  if (r.status === "ready")
+    return r.kind === "unittest"
+      ? "检查通过，等待人工确认（有效测试 " + (result.ran ?? 0) + " 项" +
+        ((result.skipped ?? 0) ? " · 跳过 " + result.skipped + " 项" : "") + "）"
+      : "检查通过，等待人工确认。";
+  return plainStatusLabel(r.status);
 }
 function caseDetails(r) {
   if (r.kind !== "unittest") return "";
@@ -275,7 +269,7 @@ function drawStructure(exactPath = "") {
       (r.findings || []).map((h) => '<p class="reviewHint"><b>' + (h.old ? "原文件 " : "") +
         "L" + h.line + " · " + esc(h.title) + "</b>　" + esc(h.advice) + "</p>").join("") + "</article>";
   }).join("") || '<p class="mapHint">' + (query ? "此范围没有匹配项。" :
-    mapIndex === 1 ? "没有未关联的实现变更。" : mapIndex === 2 ? "规则未发现疑点，仍需人工核实。" :
+    mapIndex === 1 ? "没有未关联的实现变更。" : mapIndex === 2 ? "规则未发现静态疑点，这不代表功能已验证，仍需结合测试与实操核实。" :
       "暂无文件。可在验收清单中添加关联路径。") + "</p>";
   $("mapMore").hidden = rows.length <= mapLimit;
 }
@@ -348,6 +342,56 @@ function renderBoard() {
         (view === "reverify" && (!allowed(r) || Boolean(ann(r).previous) || reverifySet.has(r.id))),
     );
   if (!shown.some(([, i]) => i === index)) index = shown[0]?.[1] ?? 0;
+  const histInfo = !custom ? historyAnalysis() : null;
+  const verdictMap = Object.fromEntries(all.map((r) => [r.id, verdict(r)]));
+  const guide = computeNextStep({
+    criteria: all,
+    verdicts: verdictMap,
+    history: histInfo,
+    isCustom: Boolean(custom),
+  });
+  const guideActionBtn = (act, primary = false) =>
+    act
+      ? '<button type="button" class="' +
+        (primary ? "primary" : "basic") +
+        '" data-guide="' +
+        esc(act.id) +
+        '">' +
+        esc(act.label) +
+        "</button>"
+      : "";
+  const guidanceCard =
+    '<section class="guidanceCard tone-' +
+    esc(guide.tone) +
+    '" id="guidanceCard"><div class="guidanceBody">' +
+    '<div class="guidanceEyebrow"><span>' +
+    esc(plan().title) +
+    '</span><span>第 ' +
+    esc(guide.round) +
+    ' 轮</span><span>' +
+    (guide.readyForFinal ? "可以进入最终确认" : "暂未满足最终确认") +
+    "</span></div>" +
+    "<h2>" +
+    esc(guide.title) +
+    "</h2><p>" +
+    esc(guide.detail) +
+    '</p><div class="guidanceMeta"><span>共 ' +
+    guide.total +
+    " 项</span><span>已确认 " +
+    guide.accepted +
+    "</span><span>需修复 " +
+    guide.fixNeeded +
+    "</span><span>需重查 " +
+    guide.reverifyNeeded +
+    "</span><span>待人工确认 " +
+    guide.awaitingHuman +
+    "</span></div>" +
+    '<small class="guidanceNote">' +
+    esc(guide.snapshotNote) +
+    '</small></div><div class="guidanceActions">' +
+    guideActionBtn(guide.primary, true) +
+    guideActionBtn(guide.secondary, false) +
+    "</div></section>";
   const summary =
     '<section class="score"><div class="scoreTop"><h2>验收进度</h2><b>' +
     done +
@@ -366,7 +410,6 @@ function renderBoard() {
     '%"></i><i style="width:' +
     (back * 100) / n +
     '%"></i></div></section>';
-  const histInfo = !custom ? historyAnalysis() : null;
   const pauseBanner =
     histInfo?.paused
       ? '<section class="historyAlert" id="boardPauseBanner"><div class="roundBannerHead"><b>已暂停继续返工 · 需要人工介入</b><span>' +
@@ -450,6 +493,7 @@ function renderBoard() {
     )
     .join("");
   $("board").innerHTML =
+    guidanceCard +
     summary +
     pauseBanner +
     roundBanner +
@@ -457,6 +501,28 @@ function renderBoard() {
     '<div class="boardGrid"><div class="cases">' +
     (list || '<div class="blank">当前筛选下没有验收项。</div>') +
     '</div><div id="inspector"></div></div>';
+  $("guidanceCard").onclick = (event) => {
+    const btn = event.target.closest("[data-guide]");
+    if (!btn) return;
+    const act = btn.dataset.guide;
+    if (act === "setup") newBoard(true);
+    else if (act === "history" || act === "extend") openHistory();
+    else if (act === "filter_issue") {
+      view = "issue";
+      renderBoard();
+    } else if (act === "filter_reverify") {
+      view = hasReturned ? "reverify" : "issue";
+      renderBoard();
+    } else if (act === "filter_pending") {
+      view = "pending";
+      renderBoard();
+    } else if (act === "rework_task") {
+      $("handoff").click();
+      if ($("tabRework")) $("tabRework").click();
+    } else if (act === "export") {
+      $("share").click();
+    }
+  };
   if ($("openHistoryFromBoard"))
     $("openHistoryFromBoard").onclick = () => openHistory();
   if ($("openCompare"))
@@ -532,7 +598,7 @@ function practice(r, commit) {
     '<p>仅支持内嵌脚本与样式的 HTML，限 4 MB。选择后立即执行。请用测试数据，勿输入密码。也可在外部测试环境操作。</p>' +
     '<input id="trialFile" type="file" accept=".html,.htm" aria-label="选择网页">' +
     '<iframe id="trialFrame" title="隔离预览" sandbox="allow-scripts allow-forms" hidden></iframe>' +
-    '<p>关闭后销毁预览。可处理前端表单事件，禁止提交数据。依赖本机存储的页面可能无法启动。</p></section>' +
+    '<p>关闭后销毁预览。可处理前端表单事件，禁止提交数据。依赖本机存储的页面可能无法启动。提示：焦点在预览区域内时，请点击弹窗右上角 × 关闭。</p></section>' +
     '<section><b>2　核对「' + esc(r.title) + '」</b>' +
     (r.steps?.length ? '<details open><summary>计划步骤 · 仅供参考</summary><ol>' +
       r.steps.map(s => '<li>' + esc(s) + '</li>').join("") + '</ol></details>' : "") +
@@ -659,7 +725,19 @@ function inspect(r) {
       ? "<p>跟踪范围 " + esc(r.watch.join(", ")) + " 和测试文件</p>"
       : "") +
     (issue
-      ? "<p>当前证据不足。记录问题后可退回，重新生成报告前不能接受此项。</p>"
+      ? "<p>当前验证依据不足。记录问题后可退回，重新生成报告前不能接受此项。</p>"
+      : "") +
+    (!custom
+      ? techDetailsHtml([
+          ["验收编号", r.id],
+          ["原始状态", r.status],
+          ["验证方式", r.kind],
+          ["最近一次提交", data.head || "暂无提交"],
+          ["退出码", result && Number.isInteger(result.code) ? result.code : ""],
+          ["运行统计", result && r.kind === "unittest" ? "有效 " + (result.ran ?? 0) + " / 跳过 " + (result.skipped ?? 0) : ""],
+          ["验证依据标识", r.evidenceKey ? String(r.evidenceKey).slice(0, 16) + "…" : ""],
+          ["跟踪范围", r.watch?.length ? r.watch.join(", ") : ""],
+        ])
       : "") +
     "</div>" +
     '<button id="practice" class="basic">浏览器实操 →</button>' +

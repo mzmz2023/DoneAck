@@ -11,7 +11,7 @@ const raw = page.match(/id="report">([\s\S]*?)<\/script>/)[1];
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
 assert.equal(
   script.trim(),
-  ["report.js", "features.js", "history.js", "board.js"]
+  ["report.js", "features.js", "history.js", "guidance.js", "board.js"]
     .map((name) =>
       fs.readFileSync(path.resolve(__dirname, "../doneack/", name), "utf8"),
     )
@@ -623,9 +623,35 @@ context.__mutLive = { workspace: wsH, revision: "rev-mut", time: "", criteria: [
 context.__pendFailDoc = { ...context.__hBase, limit: 3, rounds: [{ ...context.__hR1, criteria: [{ ...context.__hR1.criteria[0], evidenceStatus: "failed", decision: "pending", reason: "" }] }] };
 assert.equal(run("analyzeHistory(__pendFailDoc, __mutLive, {}).criteria[0].lifecycle"), "removed_or_changed");
 
+// Milestone B: guidance.js plain-language labels, 8-scenario deterministic guidance, exit hints, errors & sync status
+assert.equal(run('plainSourceLabel("report")'), "来源：本次审查报告");
+assert.equal(run('plainExitHint(0)'), "检查正常完成");
+assert.equal(run('plainExitHint(1)'), "检查未通过，查看技术详情");
+assert.equal(run('plainExitHint(5)'), "检查未通过，查看技术详情");
+assert.equal(run('plainExitHint(null)'), "未记录执行结果");
+assert.equal(run('plainEvidenceDelta({title:"A",kind:"manual",evidenceKey:"a".repeat(64)}, {title:"A",kind:"manual",evidenceKey:"a".repeat(64)}, "ws").label'), "文件和检查结果未变化");
+assert.equal(run('plainEvidenceDelta({title:"A",kind:"manual",evidenceKey:"a".repeat(64)}, {title:"A",kind:"manual",evidenceKey:"b".repeat(64)}, "ws").label'), "文件或检查结果已变化");
+assert.match(run('formatUserError("无法读取", "文件损坏", "重新选择备份")'), /无法读取 原因：文件损坏 建议：重新选择备份/);
+assert.equal(run('describeSyncStatus({isCustom:true}).code'), "browser_only");
+assert.equal(run('describeSyncStatus({cacheState:"corrupt"}).code'), "unknown");
+assert.equal(run('describeSyncStatus({exportedBackup:true}).code'), "backup_exported");
+assert.equal(run('describeSyncStatus({embeddedMatchesLocal:true,embeddedRoundCount:2,localRoundCount:2}).code'), "desktop_imported");
+assert.equal(run('describeSyncStatus({embeddedRoundCount:1,localRoundCount:2}).code'), "manual_needed");
+
+// All 8 prioritized scenarios for computeNextStep
+assert.equal(run('computeNextStep({criteria:[]}).code'), "no_plan");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"failed"}],history:{paused:true,reworkUsed:3,reworkLimit:3,stopReasons:["达上限"]}}).code'), "limit_paused");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"failed"},{id:"AC-02",status:"stale"}]}).code'), "failed");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"manual"}],verdicts:{"AC-01":"rework"}}).code'), "rework");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"stale"},{id:"AC-02",status:"missing"}]}).code'), "stale");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"missing"}]}).code'), "missing");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"pending"}}).code'), "awaiting_human");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"accepted"}}).code'), "all_accepted");
+assert.match(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"accepted"}}).snapshotNote'), /生成时的项目快照/);
+
 run("files.length=0;state.done=[];refresh()");
 assert.equal(e.target.hidden, true);
 assert.match(e.empty.innerHTML, /没有可见差异/);
 console.log(
-  "OK · sample, evidence, diff modes, review, notes, filtering, Markdown, HTML escaping, round compare, rework task, multi-round history and empty state",
+  "OK · sample, evidence, diff modes, review, notes, filtering, Markdown, HTML escaping, round compare, rework task, multi-round history, guidance and empty state",
 );

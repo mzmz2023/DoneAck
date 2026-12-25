@@ -1666,7 +1666,9 @@ dialog::backdrop {
     white-space: nowrap;
   }
   #nav {
-    gap: 18px;
+    gap: 14px;
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
 }
 @media (max-width: 760px) {
@@ -2406,6 +2408,121 @@ dialog.comparing {
   color: #a53226;
   font-size: 13px;
 }
+/* Plain-language guidance card & collapsible technical details */
+.guidanceCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 14px;
+  border-radius: 13px;
+  border: 1px solid #d5e2e8;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.guidanceCard.tone-warn {
+  background: #fff7f2;
+  border-color: #efc4af;
+}
+.guidanceCard.tone-ready,
+.guidanceCard.tone-done {
+  background: #f1fbf7;
+  border-color: #b7e2d3;
+}
+.guidanceBody {
+  min-width: 0;
+  flex: 1 1 320px;
+  display: grid;
+  gap: 6px;
+}
+.guidanceEyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.guidanceBody h2 {
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.guidanceBody p {
+  font-size: 13.5px;
+  color: #3a4f61;
+}
+.guidanceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.guidanceNote {
+  font-size: 12px;
+  color: var(--muted2);
+}
+.guidanceActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.techDetails {
+  margin-top: 8px;
+  border-top: 1px dashed #e1e8ed;
+  padding-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.techDetails summary {
+  cursor: pointer;
+  color: #355870;
+  font-weight: 500;
+}
+.techList {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0 2px;
+}
+.techList dt {
+  color: var(--muted2);
+}
+.techList dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.techList code {
+  font: 11.5px/1.4 var(--mono);
+  color: #243e52;
+}
+.syncBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  background: #edf3f6;
+  color: #355064;
+}
+.syncBadge.desktop_imported {
+  background: #e1f6ee;
+  color: #056b54;
+}
+.syncBadge.manual_needed,
+.syncBadge.unknown {
+  background: #fff1e8;
+  color: #9b3d1a;
+}
+.syncBadge.backup_exported {
+  background: #e7f1ff;
+  color: #285696;
+}
 @media (max-width: 760px) {
   .roundBanner {
     padding: 12px 14px;
@@ -2416,11 +2533,30 @@ dialog.comparing {
   .historyGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .historyOverview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .historyOverview .historyCard:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   #historyList {
     max-height: 220px;
   }
   .historyPanel,
   #historyDetail {
     padding: 12px;
+  }
+  .guidanceCard {
+    padding: 14px;
+  }
+  .guidanceActions {
+    width: 100%;
+  }
+  .guidanceActions button {
+    flex: 1 1 auto;
+  }
+  .techList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 }
