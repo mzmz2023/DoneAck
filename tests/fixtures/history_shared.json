@@ -1,0 +1,124 @@
+{
+  "workspace": "0123456789abcdef",
+  "timezone_extensions": [
+    {
+      "id": "ext-utc-later",
+      "time": "2026-12-24T05:00:00Z",
+      "fromLimit": 3,
+      "toLimit": 4,
+      "reason": "UTC 05:00 调整为 4"
+    },
+    {
+      "id": "ext-plus8-earlier",
+      "time": "2026-12-24T10:00:00+08:00",
+      "fromLimit": 3,
+      "toLimit": 6,
+      "reason": "东八区 10:00（UTC 02:00）较早"
+    },
+    {
+      "id": "ext-invalid-time",
+      "time": "not-a-timestamp",
+      "fromLimit": 4,
+      "toLimit": 9,
+      "reason": "无效时间不应覆盖有效授权"
+    },
+    {
+      "id": "ext-minus5-same-a",
+      "time": "2026-12-24T00:00:00-05:00",
+      "fromLimit": 4,
+      "toLimit": 5,
+      "reason": "西五区 00:00（UTC 05:00）同刻 A"
+    }
+  ],
+  "expected_timezone_limit": 4,
+  "expected_timezone_order": [
+    "ext-plus8-earlier",
+    "ext-minus5-same-a",
+    "ext-utc-later",
+    "ext-invalid-time"
+  ],
+  "cycle_rounds": [
+    {
+      "id": "c-r1",
+      "seq": 1,
+      "rework": false,
+      "parentId": null,
+      "createdAt": "2026-12-24T01:00:00Z",
+      "source": "report",
+      "revision": "rev-c1",
+      "head": "aaa",
+      "branch": "main",
+      "fingerprint": "fp1",
+      "planDigest": "pd1",
+      "planTitle": "周期测试",
+      "outcome": "rework_requested",
+      "pendingIssues": 1,
+      "diff": {"added": [], "removed": [], "changed": [], "evidenceChanged": [], "reusable": []},
+      "criteria": [
+        {"id": "AC-01", "title": "功能一", "kind": "manual", "defDigest": "d1", "evidenceKey": null, "evidenceStatus": "manual", "decision": "rework", "reason": "退回", "unmet": [], "failedCases": [], "exitCode": null, "failureSummary": ""}
+      ]
+    },
+    {
+      "id": "c-r2",
+      "seq": 2,
+      "rework": true,
+      "parentId": "c-r1",
+      "createdAt": "2026-12-24T02:00:00Z",
+      "source": "report",
+      "revision": "rev-c2",
+      "head": "aaa",
+      "branch": "main",
+      "fingerprint": "fp2",
+      "planDigest": "pd1",
+      "planTitle": "周期测试",
+      "outcome": "accepted",
+      "pendingIssues": 0,
+      "diff": {"added": [], "removed": [], "changed": [], "evidenceChanged": [], "reusable": []},
+      "criteria": [
+        {"id": "AC-01", "title": "功能一", "kind": "manual", "defDigest": "d1", "evidenceKey": null, "evidenceStatus": "manual", "decision": "accepted", "reason": "通过", "unmet": [], "failedCases": [], "exitCode": null, "failureSummary": ""}
+      ]
+    },
+    {
+      "id": "c-r3-fake-accepted",
+      "seq": 3,
+      "rework": true,
+      "parentId": "c-r2",
+      "createdAt": "2026-12-24T03:00:00Z",
+      "source": "report",
+      "revision": "rev-c3",
+      "head": "aaa",
+      "branch": "main",
+      "fingerprint": "fp3",
+      "planDigest": "pd1",
+      "planTitle": "周期测试",
+      "outcome": "accepted",
+      "pendingIssues": 1,
+      "diff": {"added": [], "removed": [], "changed": [], "evidenceChanged": [], "reusable": []},
+      "criteria": [
+        {"id": "AC-01", "title": "功能一", "kind": "unittest", "defDigest": "d2", "evidenceKey": null, "evidenceStatus": "failed", "decision": "pending", "reason": "", "unmet": ["t.a"], "failedCases": ["t.a"], "exitCode": 1, "failureSummary": "failed"}
+      ]
+    },
+    {
+      "id": "c-r4",
+      "seq": 4,
+      "rework": true,
+      "parentId": "c-r3-fake-accepted",
+      "createdAt": "2026-12-24T04:00:00Z",
+      "source": "report",
+      "revision": "rev-c4",
+      "head": "aaa",
+      "branch": "main",
+      "fingerprint": "fp4",
+      "planDigest": "pd1",
+      "planTitle": "周期测试",
+      "outcome": "rework_requested",
+      "pendingIssues": 1,
+      "diff": {"added": [], "removed": [], "changed": [], "evidenceChanged": [], "reusable": []},
+      "criteria": [
+        {"id": "AC-01", "title": "功能一", "kind": "unittest", "defDigest": "d2", "evidenceKey": null, "evidenceStatus": "failed", "decision": "rework", "reason": "仍失败", "unmet": ["t.a"], "failedCases": ["t.a"], "exitCode": 1, "failureSummary": "failed"}
+      ]
+    }
+  ],
+  "expected_consecutive_rework": 2,
+  "expected_total_rework": 3
+}

@@ -607,6 +607,8 @@ def round_comparison(browser, folder):
     expect(page.locator("#roundRows .roundRow")).to_have_count(3)
     page.click('[data-round-filter="all"]')
     expect(page.locator("#roundRows .roundRow")).to_have_count(4)
+    expect(page.locator("#roundRepeatWarning")).to_be_visible()
+    page.check("#confirmRepeatBypass")
     page.get_by_text("开始复验", exact=True).click()
     expect(page.locator("#inspector")).to_contain_text("PRIVATE-RETURN-NEG")
     expect(page.locator("#accept")).to_be_disabled()
@@ -933,6 +935,8 @@ def multi_round_history(browser, folder):
     # Now confirm start re-verification -> rework round 1/1
     page.click("#moreOps")
     page.set_input_files("#previousRound", r1_round)
+    expect(page.locator("#roundRepeatWarning")).to_be_visible()
+    page.check("#confirmRepeatBypass")
     page.get_by_text("开始复验", exact=True).click()
     expect(page.locator("#nHistory")).to_have_text("1/1")
     expect(page.locator("#boardPauseBanner")).to_be_visible()
@@ -1000,10 +1004,11 @@ def multi_round_history(browser, folder):
     expect(page.locator("#nHistory")).to_have_text("1/3")
     expect(page.locator("#historyView")).to_contain_text("PRIVATE-EXTEND-REASON")
 
-    # Now start rework round 2/3 succeeds!
+    # Now start rework round 2/3 requires explicit confirmation checkbox when confirmed repeat failure is active!
     page.click("#boardTab")
     page.click("#moreOps")
     page.set_input_files("#previousRound", r2_round)
+    expect(page.locator("#roundRepeatWarning")).to_be_hidden()
     page.get_by_text("开始复验", exact=True).click()
     expect(page.locator("#nHistory")).to_have_text("2/3")
     expect(page.locator(".scoreTop b")).to_have_text("0 / 2")
@@ -1034,6 +1039,70 @@ def multi_round_history(browser, folder):
     cp.close()
     cli("gate", str(final_receipt), code=0)
 
+    # Milestone A: Corrupt localStorage history recovery preserves real draft & never misreports conflict
+    hk = page.evaluate("historyKeyFor(data.workspace)")
+    dk = page.evaluate("key")
+    page.evaluate(
+        "([hKey, dKey]) => {"
+        "  localStorage.setItem(hKey, '{broken-json');"
+        "  localStorage.setItem(dKey, JSON.stringify({done:[],notes:{},annotations:{'AC-02':{decision:'rework',note:'保留说明-A1',evidence:'保留观察-A1',photo:'',previous:''}},goal:'',next:''}));"
+        "}",
+        [hk, dk],
+    )
+    page.reload()
+    page.locator("#board .criterion", has_text="AC-02").click()
+    expect(page.locator("#reason")).to_have_value("保留说明-A1")
+    expect(page.locator("#observed")).to_have_value("保留观察-A1")
+    page.click("#historyTab")
+    expect(page.locator("#historyRecoveryBanner")).to_be_visible()
+    expect(page.locator("#historyRecoveryBanner")).to_contain_text("检测到本机复验历史损坏")
+    # Attempting save while corrupt must NOT claim multi-window conflict or overwrite raw corrupt data
+    page.click("#histSave")
+    expect(page.locator("#toast")).to_contain_text("损坏")
+    assert "其他窗口" not in page.locator("#toast").inner_text()
+    assert page.evaluate("hKey => localStorage.getItem(hKey)", hk) == "{broken-json"
+    # Backup raw corrupt record downloads exact raw bytes
+    raw_bak = download(page, "#histBackupRaw", folder / "corrupt-bak.txt")
+    assert raw_bak == "{broken-json"
+    # Rebuild requires explicit confirmation and preserves draft afterwards
+    page.click("#histRebuild")
+    page.get_by_role("button", name="确认重建历史").click()
+    expect(page.locator("#historyRecoveryBanner")).to_be_hidden()
+    page.click("#histSave")
+    expect(page.locator("#toast")).to_contain_text("已保存本轮摘要")
+    page.click("#boardTab")
+    page.locator("#board .criterion", has_text="AC-02").click()
+    expect(page.locator("#reason")).to_have_value("保留说明-A1")
+
+    # Milestone A: Multi-tab update merges cleanly without losing Tab 1 extension
+    mt_ctx = browser.new_context()
+    tab1 = mt_ctx.new_page()
+    tab2 = mt_ctx.new_page()
+    tab1.goto((folder / "h-r3.html").as_uri())
+    tab2.goto((folder / "h-r3.html").as_uri())
+    tab1.click("#historyTab")
+    tab1.click("#histLimit")
+    tab1.fill("#newLimit", "4")
+    tab1.fill("#extendReason", "标签页1延长至4")
+    tab1.get_by_text("确认调整", exact=True).click()
+    expect(tab1.locator("#nHistory")).to_have_text("1/4")
+    tab2.click("#historyTab")
+    tab2.click("#histSave")
+    tab1.reload()
+    tab1.click("#historyTab")
+    expect(tab1.locator("#historyView")).to_contain_text("标签页1延长至4")
+    mt_ctx.close()
+
+    # Milestone A: QuotaExceededError must NOT be overwritten by fake success toast
+    page.click("#historyTab")
+    page.evaluate(
+        "() => { window.__s = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }"
+    )
+    page.click("#histSave")
+    expect(page.locator("#toast")).to_contain_text("存储空间不足")
+    assert "已保存本轮摘要" not in page.locator("#toast").inner_text()
+    page.evaluate("() => { Storage.prototype.setItem = window.__s; }")
+
     # Independent manual mode hides #historyTab and continues working cleanly
     page.click("#startNew")
     page.fill("#job", "独立手工检查")
@@ -1043,7 +1112,7 @@ def multi_round_history(browser, folder):
 
     assert not errors, errors
     page.close()
-    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, privacy and mobile")
+    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, privacy and mobile")
 
 
 if __name__ == "__main__":

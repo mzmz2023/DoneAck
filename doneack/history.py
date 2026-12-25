@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -20,6 +21,9 @@ MAX_LIMIT = 20
 MAX_ROUNDS = 50
 MAX_EXTENSIONS = 20
 MAX_HISTORY_BYTES = 2 * 1024 * 1024
+ISO_TZ_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$"
+)
 
 EVIDENCE_STATES = {
     "manual",
@@ -45,6 +49,47 @@ ROUND_SOURCES = {"report", "doneack-round/1", "doneack-review/1", "cli"}
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 DEMO_KEY = re.compile(r"^demo-evidence-\d+$")
 SAFE_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+
+
+def parse_iso_time(value):
+    """Return UTC epoch seconds for a strict timezone-aware ISO 8601 timestamp, else None."""
+    if not isinstance(value, str) or not ISO_TZ_RE.fullmatch(value):
+        return None
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = dt.datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(dt.timezone.utc).timestamp()
+
+
+def round_is_closed_cycle(rnd):
+    """True only when a round achieved full verified human sign-off for every criterion."""
+    criteria = rnd.get("criteria") or []
+    return (
+        rnd.get("outcome") == "accepted"
+        and len(criteria) > 0
+        and all(
+            c.get("decision") == "accepted"
+            and c.get("evidenceStatus") in ("manual", "ready")
+            for c in criteria
+        )
+    )
+
+
+def rework_cycle_stats(rounds):
+    """Return (consecutive_rework_used, total_rework_rounds)."""
+    total = 0
+    consecutive = 0
+    for rnd in rounds:
+        if rnd.get("rework"):
+            total += 1
+            consecutive += 1
+        if round_is_closed_cycle(rnd):
+            consecutive = 0
+    return consecutive, total
 
 
 def valid_evidence_key(value, workspace=""):
@@ -318,9 +363,9 @@ def load_history(root: Path):
 def save_history(root: Path, doc):
     workspace = core.home_for(root).name
     clean = validate_history(doc, workspace)
-    raw = json.dumps(clean, ensure_ascii=False, indent=2).encode("utf-8")
+    raw = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > MAX_HISTORY_BYTES:
-        raise core.LensError("复验历史超过 2 MiB 上限，请先导出归档。")
+        raise core.LensError("复验历史超过 2 MiB 上限，请先备份全部历史并归档。")
     core.write_file(history_path(root), raw)
     return clean
 
@@ -545,7 +590,9 @@ def merge_history(existing, incoming, workspace):
         if rnd["rework"] and rnd["revision"] and (rnd["parentId"], rnd["revision"]) in seen_rework_keys:
             continue
         if len(rounds) >= MAX_ROUNDS:
-            break
+            raise core.LensError(
+                f"复验历史已达 {MAX_ROUNDS} 轮上限，无法继续追加。请先备份全部历史并归档旧记录。"
+            )
         rounds.append(rnd)
         seen_ids.add(rnd["id"])
         if rnd["rework"] and rnd["revision"]:
@@ -554,18 +601,34 @@ def merge_history(existing, incoming, workspace):
     extensions = list(base["extensions"])
     seen_ext = {e["id"] for e in extensions}
     for ext in inc["extensions"]:
-        if ext["id"] not in seen_ext and len(extensions) < MAX_EXTENSIONS:
-            extensions.append(ext)
-            seen_ext.add(ext["id"])
-    if len(extensions) > 1 and all(e["time"] for e in extensions):
-        extensions.sort(key=lambda e: e["time"])
+        if ext["id"] in seen_ext:
+            continue
+        if len(extensions) >= MAX_EXTENSIONS:
+            raise core.LensError(
+                f"返工上限调整记录已达 {MAX_EXTENSIONS} 条上限，无法合并更多记录。请先备份全部历史并归档。"
+            )
+        extensions.append(ext)
+        seen_ext.add(ext["id"])
 
-    # Follow the latest explicit extension record if present (supports raising or lowering limit).
-    limit = base["limit"]
-    if extensions:
-        limit = extensions[-1]["toLimit"]
-    elif not base["rounds"] and base["limit"] == DEFAULT_LIMIT:
-        limit = inc["limit"]
+    # Sort extensions deterministically by true UTC epoch; invalid/empty timestamps never override valid ones.
+    valid_timed = []
+    untimed = []
+    for ext in extensions:
+        epoch = parse_iso_time(ext.get("time", ""))
+        if epoch is not None:
+            valid_timed.append((epoch, ext["id"], ext))
+        else:
+            untimed.append(ext)
+    valid_timed.sort(key=lambda entry: (entry[0], entry[1]))
+    extensions = [entry[2] for entry in valid_timed] + untimed
+
+    if valid_timed:
+        limit = valid_timed[-1][2]["toLimit"]
+    elif not base["rounds"] and not base["extensions"] and not inc["extensions"]:
+        # Without any valid extension audit record, imports may only tighten (never silently raise) the limit.
+        limit = min(base["limit"], inc["limit"])
+    else:
+        limit = base["limit"]
 
     for i, rnd in enumerate(rounds, 1):
         rnd["seq"] = i
@@ -821,7 +884,7 @@ def analyze(history_doc, report):
     rounds = history_doc.get("rounds", [])
     limit = history_doc.get("limit", DEFAULT_LIMIT)
     extensions = history_doc.get("extensions", [])
-    rework_used = sum(1 for r in rounds if r.get("rework"))
+    rework_used, total_rework_rounds = rework_cycle_stats(rounds)
     current_round = len(rounds) if rounds else 1
 
     # Build per-criterion history from saved rounds
@@ -879,6 +942,10 @@ def analyze(history_doc, report):
             prev_item is not None
             and (prev_item["title"] != row["title"] or prev_item["kind"] != row["kind"])
         )
+        prev_unresolved = prev_item is not None and (
+            prev_item["decision"] == "rework"
+            or prev_item["evidenceStatus"] in ("failed", "incomplete", "stale")
+        )
         ev_changed = (
             prev_item is not None
             and not def_changed
@@ -890,8 +957,11 @@ def analyze(history_doc, report):
         # Lifecycle determination (strictly separate from evidence_status and decision)
         ev = row["status"]
         dec = live_entry["decision"]
-        if def_changed and prev_item and prev_item["decision"] == "rework":
+        repeat_detail = repeat["detail"]
+        if def_changed and prev_unresolved:
             lifecycle = "removed_or_changed"
+            if not repeat_detail:
+                repeat_detail = "该验收项上轮检查未通过或已被退回，本轮名称或验证方式已变化，不能自动视为已修复。"
         elif dec == "accepted" and ev in ("manual", "ready"):
             lifecycle = "accepted"
         elif repeat["level"] == "confirmed":
@@ -917,7 +987,7 @@ def analyze(history_doc, report):
                     "kind": repeat["kind"],
                     "consecutive_failures": repeat["consecutiveFailures"],
                     "consecutive_reworks": repeat["consecutiveReworks"],
-                    "detail": repeat["detail"],
+                    "detail": repeat_detail,
                 }
             )
         criteria_summary.append(
@@ -931,7 +1001,7 @@ def analyze(history_doc, report):
                 "consecutive_failures": repeat["consecutiveFailures"],
                 "consecutive_reworks": repeat["consecutiveReworks"],
                 "repeat_level": repeat["level"],
-                "repeat_detail": repeat["detail"],
+                "repeat_detail": repeat_detail,
             }
         )
 
@@ -946,7 +1016,7 @@ def analyze(history_doc, report):
                 removed_consec += 1
             else:
                 break
-        if last_item["decision"] == "rework":
+        if last_item["decision"] == "rework" or last_item["evidenceStatus"] in ("failed", "incomplete", "stale"):
             unresolved.append(cid)
         criteria_summary.append(
             {
@@ -976,6 +1046,7 @@ def analyze(history_doc, report):
     return {
         "current_round": current_round,
         "rework_used": rework_used,
+        "total_rework_rounds": total_rework_rounds,
         "rework_limit": limit,
         "paused": paused,
         "needs_intervention": paused,

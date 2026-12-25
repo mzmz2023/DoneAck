@@ -1144,10 +1144,11 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
   const legacyId = savedLegacy
     ? resolveParentRound(workspaceHistory, savedLegacy, data.workspace).id
     : null;
+  const histInfo = workspaceHistory ? historyAnalysis() : null;
   const limitGate =
     mode === "preview" && workspaceHistory
-      ? canStartReworkRound(workspaceHistory, legacyId, data.revision)
-      : { allowed: true, duplicate: false, paused: false, reason: "" };
+      ? canStartReworkRound(workspaceHistory, legacyId, data.revision, histInfo)
+      : { allowed: true, duplicate: false, paused: false, requiresConfirm: false, reason: "" };
   const metrics = [
     ["上轮退回", c.returned],
     ["需重新验证", c.reverify],
@@ -1166,10 +1167,21 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
             [
               "开始复验",
               () => {
+                if (limitGate.requiresConfirm && !$("confirmRepeatBypass")?.checked) {
+                  toast("请先勾选确认已排查重复失败原因。");
+                  return;
+                }
+                let histSaved = { ok: true, message: "" };
+                if (savedLegacy) {
+                  histSaved = recordReworkTransition(savedLegacy, comparison);
+                  if (!histSaved.ok && histSaved.state === "capacity") {
+                    toast(histSaved.message);
+                    return;
+                  }
+                }
                 boardState().lastPacket = "edited";
                 boardState().annotations = comparison.annotations;
                 state.roundCompare = serializeRoundCompare(comparison);
-                if (savedLegacy) recordReworkTransition(savedLegacy, comparison);
                 view = "all";
                 const firstReturned = items().findIndex(
                   (r) => comparison.annotations[r.id]?.previous,
@@ -1186,7 +1198,11 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
                 dirty();
                 modal.close();
                 renderBoard();
-                toast("已开始复验，所有决定已重置为待确认");
+                toast(
+                  histSaved.ok
+                    ? "已开始复验，所有决定已重置为待确认"
+                    : "已开始复验，但历史记录未能保存：" + histSaved.message,
+                );
               },
               "primary",
             ],
@@ -1208,14 +1224,18 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
     mode === "preview" ? "复验对照预览" : "本轮复验对照",
     '<p class="roundNote">' +
       (mode === "preview"
-        ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。仅基于 doneack-round/1 已有字段比对，不含上轮测试明细或代码差异。"
+        ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。"
         : "本轮复验对照摘要（仅内部可见，不会导出到客户验收页）。点击条目可直接定位到对应验收项。") +
       "</p>" +
       (!limitGate.allowed
         ? '<div class="roundAlert" id="roundLimitBlocked"><b>已达到返工轮次上限 · 暂停开始新一轮复验</b><p>' +
           esc(limitGate.reason) +
           "</p></div>"
-        : "") +
+        : limitGate.requiresConfirm
+          ? '<div class="roundAlert" id="roundRepeatWarning"><b>检测到确认重复失败 · 请确认后继续</b><p>' +
+            esc(limitGate.reason) +
+            '</p><label><input type="checkbox" id="confirmRepeatBypass"> 我已排查重复失败原因，确认仍开始新一轮复验</label></div>'
+          : "") +
       (mode === "preview" && c.matched === 0
         ? '<div class="alert">两轮没有编号和定义完全一致的验收项，旧观察、截图与退回标记都不会自动套用。</div>'
         : "") +

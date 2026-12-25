@@ -3693,6 +3693,61 @@ const repeatLevelLabels = {
 const historySources = new Set(["report", "doneack-round/1", "doneack-review/1", "cli"]);
 const safeHistoryId = /^[A-Za-z0-9._:-]{1,64}$/;
 const historyKinds = { manual: "人工检查", command: "命令检查", unittest: "Python 测试" };
+const isoTzPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+function parseIsoTime(value) {
+  if (typeof value !== "string") return null;
+  const m = isoTzPattern.exec(value);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59)
+    return null;
+  const cal = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    cal.getUTCFullYear() !== year ||
+    cal.getUTCMonth() !== month - 1 ||
+    cal.getUTCDate() !== day
+  )
+    return null;
+  let offsetMinutes = 0;
+  if (m[8] !== "Z") {
+    const oh = Number(m[10]);
+    const om = Number(m[11]);
+    if (oh > 23 || om > 59) return null;
+    offsetMinutes = (m[9] === "+" ? 1 : -1) * (oh * 60 + om);
+  }
+  const fracMs = m[7] ? Number(m[7].slice(0, 3).padEnd(3, "0")) : 0;
+  return cal.getTime() + fracMs - offsetMinutes * 60000;
+}
+
+function roundIsClosedCycle(rnd) {
+  const criteria = Array.isArray(rnd?.criteria) ? rnd.criteria : [];
+  return (
+    rnd?.outcome === "accepted" &&
+    criteria.length > 0 &&
+    criteria.every(
+      (c) => c.decision === "accepted" && ["manual", "ready"].includes(c.evidenceStatus),
+    )
+  );
+}
+
+function reworkCycleStats(rounds) {
+  let total = 0;
+  let consecutive = 0;
+  for (const rnd of rounds || []) {
+    if (rnd.rework) {
+      total++;
+      consecutive++;
+    }
+    if (roundIsClosedCycle(rnd)) consecutive = 0;
+  }
+  return { reworkUsed: consecutive, totalReworkRounds: total };
+}
 
 function historyKeyFor(workspace) {
   return "doneack.history.1." + workspace;
@@ -3948,7 +4003,11 @@ function mergeHistory(existing, incoming, workspace) {
     const rk = (rnd.parentId || "") + "|" + rnd.revision;
     if (seenIds.has(rnd.id)) continue;
     if (rnd.rework && rnd.revision && seenReworkKeys.has(rk)) continue;
-    if (rounds.length >= MAX_HISTORY_ROUNDS) break;
+    if (rounds.length >= MAX_HISTORY_ROUNDS) {
+      throw Error(
+        "复验历史已达 " + MAX_HISTORY_ROUNDS + " 轮上限，无法继续追加。请先备份全部历史并归档旧记录。",
+      );
+    }
     rounds.push({ ...rnd });
     seenIds.add(rnd.id);
     if (rnd.rework && rnd.revision) seenReworkKeys.add(rk);
@@ -3956,19 +4015,31 @@ function mergeHistory(existing, incoming, workspace) {
   const extensions = base.extensions.map((e) => ({ ...e }));
   const seenExt = new Set(extensions.map((e) => e.id));
   for (const ext of inc.extensions) {
-    if (!seenExt.has(ext.id) && extensions.length < MAX_HISTORY_EXTENSIONS) {
-      extensions.push({ ...ext });
-      seenExt.add(ext.id);
+    if (seenExt.has(ext.id)) continue;
+    if (extensions.length >= MAX_HISTORY_EXTENSIONS) {
+      throw Error(
+        "返工上限调整记录已达 " +
+          MAX_HISTORY_EXTENSIONS +
+          " 条上限，无法合并更多记录。请先备份全部历史并归档。",
+      );
     }
+    extensions.push({ ...ext });
+    seenExt.add(ext.id);
   }
-  if (extensions.length > 1 && extensions.every((e) => e.time)) {
-    extensions.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  const validTimed = [];
+  const untimed = [];
+  for (const ext of extensions) {
+    const epoch = parseIsoTime(ext.time || "");
+    if (epoch !== null) validTimed.push({ epoch, id: ext.id, ext });
+    else untimed.push(ext);
   }
+  validTimed.sort((a, b) => (a.epoch !== b.epoch ? a.epoch - b.epoch : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const sortedExtensions = validTimed.map((entry) => entry.ext).concat(untimed);
   let limit = base.limit;
-  if (extensions.length) {
-    limit = extensions[extensions.length - 1].toLimit;
-  } else if (!base.rounds.length && base.limit === DEFAULT_REWORK_LIMIT) {
-    limit = inc.limit;
+  if (validTimed.length) {
+    limit = validTimed[validTimed.length - 1].ext.toLimit;
+  } else if (!base.rounds.length && !base.extensions.length && !inc.extensions.length) {
+    limit = Math.min(base.limit, inc.limit);
   }
   rounds.forEach((r, i) => (r.seq = i + 1));
   return validateHistory(
@@ -3977,7 +4048,7 @@ function mergeHistory(existing, incoming, workspace) {
       workspace,
       project: base.project || inc.project,
       limit,
-      extensions,
+      extensions: sortedExtensions,
       rounds,
     },
     workspace,
@@ -4271,7 +4342,7 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
   const rounds = Array.isArray(historyDoc?.rounds) ? historyDoc.rounds : [];
   const limit = Number.isInteger(historyDoc?.limit) ? historyDoc.limit : DEFAULT_REWORK_LIMIT;
   const extensions = Array.isArray(historyDoc?.extensions) ? historyDoc.extensions : [];
-  const reworkUsed = rounds.filter((r) => r.rework).length;
+  const { reworkUsed, totalReworkRounds } = reworkCycleStats(rounds);
   const currentRound = rounds.length || 1;
   const anns = currentAnnotations || {};
 
@@ -4336,6 +4407,10 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
     const defChanged =
       Boolean(prevRecord) &&
       (prevRecord.title !== row.title || prevRecord.kind !== row.kind);
+    const prevUnresolved =
+      Boolean(prevRecord) &&
+      (prevRecord.decision === "rework" ||
+        ["failed", "incomplete", "stale"].includes(prevRecord.evidenceStatus));
     const evChanged =
       Boolean(prevRecord) &&
       !defChanged &&
@@ -4345,8 +4420,14 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
 
     const ev = row.status;
     let lifecycle;
-    if (defChanged && prevRecord.decision === "rework") lifecycle = "removed_or_changed";
-    else if (decision === "accepted" && ["manual", "ready"].includes(ev))
+    let repeatDetail = repeat.detail;
+    if (defChanged && prevUnresolved) {
+      lifecycle = "removed_or_changed";
+      if (!repeatDetail) {
+        repeatDetail =
+          "该验收项上轮检查未通过或已被退回，本轮名称或验证方式已变化，不能自动视为已修复。";
+      }
+    } else if (decision === "accepted" && ["manual", "ready"].includes(ev))
       lifecycle = "accepted";
     else if (repeat.level === "confirmed") lifecycle = "repeat_failed";
     else if (decision === "rework") lifecycle = "rework_returned";
@@ -4365,7 +4446,7 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
         kind: repeat.kind,
         consecutiveFailures: repeat.consecutiveFailures,
         consecutiveReworks: repeat.consecutiveReworks,
-        detail: repeat.detail,
+        detail: repeatDetail,
       });
     }
 
@@ -4396,7 +4477,7 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
       lifecycle,
       repeatLevel: repeat.level,
       repeatKind: repeat.kind,
-      repeatDetail: repeat.detail,
+      repeatDetail,
       consecutiveFailures: repeat.consecutiveFailures,
       consecutiveReworks: repeat.consecutiveReworks,
       history: itemHistory,
@@ -4411,7 +4492,8 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
       if (past[i].item.decision === "rework") removedConsecutiveReworks++;
       else break;
     }
-    if (last.decision === "rework") unresolvedIds.push(cid);
+    if (last.decision === "rework" || ["failed", "incomplete", "stale"].includes(last.evidenceStatus))
+      unresolvedIds.push(cid);
     criteriaList.push({
       id: cid,
       title: last.title,
@@ -4474,6 +4556,7 @@ function analyzeHistory(historyDoc, currentData, currentAnnotations) {
   return {
     currentRound,
     reworkUsed,
+    totalReworkRounds,
     reworkLimit: limit,
     totalRejections,
     pendingReverifyCount,
@@ -4548,7 +4631,7 @@ function resolveParentRound(historyDoc, savedLegacy, workspace) {
   return { id: legacyRound.id, round: legacyRound, existing: false };
 }
 
-function canStartReworkRound(historyDoc, parentId, currentRevision) {
+function canStartReworkRound(historyDoc, parentId, currentRevision, analysis = null) {
   const rounds = historyDoc?.rounds || [];
   const limit = Number.isInteger(historyDoc?.limit) ? historyDoc.limit : DEFAULT_REWORK_LIMIT;
   const duplicate = Boolean(
@@ -4557,13 +4640,15 @@ function canStartReworkRound(historyDoc, parentId, currentRevision) {
         (r) => r.rework && (r.parentId || null) === (parentId || null) && r.revision === currentRevision,
       ),
   );
-  if (duplicate) return { allowed: true, duplicate: true, paused: false, reason: "" };
-  const reworkUsed = rounds.filter((r) => r.rework).length;
+  if (duplicate)
+    return { allowed: true, duplicate: true, paused: false, requiresConfirm: false, reason: "" };
+  const { reworkUsed } = reworkCycleStats(rounds);
   if (reworkUsed >= limit) {
     return {
       allowed: false,
       duplicate: false,
       paused: true,
+      requiresConfirm: false,
       reason:
         "已达到连续返工上限（" +
         reworkUsed +
@@ -4572,7 +4657,20 @@ function canStartReworkRound(historyDoc, parentId, currentRevision) {
         " 轮），默认暂停继续返工。请先在「复验历史」中由人工授权延长上限。",
     };
   }
-  return { allowed: true, duplicate: false, paused: false, reason: "" };
+  const confirmed = (analysis?.repeatedFailures || []).filter((r) => r.level === "confirmed");
+  if (confirmed.length) {
+    return {
+      allowed: true,
+      duplicate: false,
+      paused: true,
+      requiresConfirm: true,
+      reason:
+        "检测到确认重复失败项（" +
+        confirmed.map((r) => r.id).join("、") +
+        "）。虽然未达到返工轮次上限，但建议先排查原因；如确认继续，请勾选下方确认框。",
+    };
+  }
+  return { allowed: true, duplicate: false, paused: false, requiresConfirm: false, reason: "" };
 }
 
 function applyHistoryExtension(historyDoc, newLimit, reason, workspace, nowIso = "") {
@@ -4585,10 +4683,17 @@ function applyHistoryExtension(historyDoc, newLimit, reason, workspace, nowIso =
   if (!cleanReason || [...cleanReason].length > 300)
     throw Error("请填写 1 至 300 字的调整/延长说明。");
   if (doc.extensions.length >= MAX_HISTORY_EXTENSIONS)
-    throw Error("延长记录已达上限，请先导出归档当前历史。");
+    throw Error("延长记录已达上限（" + MAX_HISTORY_EXTENSIONS + " 条），请先备份全部历史并归档。");
+  const timeStr = nowIso || new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  if (parseIsoTime(timeStr) === null)
+    throw Error("时间格式无效，请使用包含时区的 ISO 8601 时间。");
   const ext = {
-    id: "ext-" + historyShortHash(String(doc.extensions.length) + "|" + newLimit + "|" + cleanReason + "|" + nowIso),
-    time: nowIso || new Date().toISOString().slice(0, 19) + "Z",
+    id:
+      "ext-" +
+      historyShortHash(
+        String(doc.extensions.length) + "|" + newLimit + "|" + cleanReason + "|" + timeStr,
+      ),
+    time: timeStr,
     fromLimit: doc.limit,
     toLimit: newLimit,
     reason: cleanReason,
@@ -4604,24 +4709,141 @@ function applyHistoryExtension(historyDoc, newLimit, reason, workspace, nowIso =
 }
 
 // Runtime workspace history store (private to Git mode; never touches custom mode or clientPacket)
+// Cache states: "empty" | "ok" | "corrupt" | "conflict" | "quota" | "unavailable" | "incompatible"
 let workspaceHistory = null;
+let historyCacheState = "empty";
+let historyCorruptRaw = "";
+let historyCorruptDeferred = false;
+let lastWrittenHistoryRaw = null;
 let historyNotice = "";
 let historyFilter = "all";
 let historySelectedId = "";
 let historyFileBusy = false;
 
-function saveWorkspaceHistory() {
-  if (!workspaceHistory || !data.workspace) return;
+function classifyHistoryCache(rawText, workspace) {
+  if (rawText === null || rawText === undefined) {
+    return { state: "empty", doc: null, message: "" };
+  }
+  let parsed;
   try {
-    localStorage.setItem(historyKeyFor(data.workspace), JSON.stringify(workspaceHistory));
+    parsed = JSON.parse(rawText);
   } catch {
-    toast("浏览器存储空间不足，请及时导出复验历史。");
+    return {
+      state: "corrupt",
+      doc: null,
+      message: "检测到本机复验历史损坏，当前验收内容已保留，历史记录暂时无法读取。",
+    };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      state: "corrupt",
+      doc: null,
+      message: "检测到本机复验历史损坏，当前验收内容已保留，历史记录暂时无法读取。",
+    };
+  }
+  if (typeof parsed.schema === "string" && parsed.schema !== HISTORY_SCHEMA) {
+    return {
+      state: "incompatible",
+      doc: null,
+      message:
+        "本机缓存的复验历史版本不兼容（" +
+        parsed.schema +
+        "），当前验收内容已保留，未自动覆盖原始记录。",
+    };
+  }
+  try {
+    return { state: "ok", doc: validateHistory(parsed, workspace), message: "" };
+  } catch {
+    return {
+      state: "corrupt",
+      doc: null,
+      message: "检测到本机复验历史损坏，当前验收内容已保留，历史记录暂时无法读取。",
+    };
+  }
+}
+
+function saveWorkspaceHistory(nextDoc = null) {
+  const target = nextDoc || workspaceHistory;
+  const ws = data.workspace;
+  if (!target || !ws) return { ok: false, state: "unavailable", message: "当前项目缺少工作区标识。" };
+  if (historyCacheState === "corrupt" || historyCacheState === "incompatible") {
+    const msg =
+      historyCacheState === "incompatible"
+        ? "历史版本不兼容，请先备份或确认重建历史，未覆盖原始记录。"
+        : "检测到本机复验历史损坏，请先备份、恢复或确认重建历史，未覆盖原始记录。";
+    return { ok: false, state: historyCacheState, message: msg };
+  }
+  if (historyCacheState === "unavailable") {
+    return {
+      ok: false,
+      state: "unavailable",
+      message: "浏览器禁止使用本地存储，历史仅保留在当前页面，请及时备份全部历史。",
+    };
+  }
+  let currentRaw = null;
+  try {
+    currentRaw = localStorage.getItem(historyKeyFor(ws));
+  } catch {
+    historyCacheState = "unavailable";
+    return {
+      ok: false,
+      state: "unavailable",
+      message: "浏览器禁止使用本地存储，历史仅保留在当前页面，请及时备份全部历史。",
+    };
+  }
+  let merged = target;
+  if (currentRaw !== null && currentRaw !== lastWrittenHistoryRaw) {
+    const check = classifyHistoryCache(currentRaw, ws);
+    if (check.state === "corrupt" || check.state === "incompatible") {
+      historyCacheState = check.state;
+      historyCorruptRaw = currentRaw;
+      historyCorruptDeferred = false;
+      historyNotice = check.message;
+      return { ok: false, state: check.state, message: check.message };
+    }
+    try {
+      // Idempotently merge latest disk/localStorage updates so another tab's extension/round is never lost.
+      merged = mergeHistory(check.doc, target, ws);
+    } catch (err) {
+      historyCacheState = "conflict";
+      const msg = "其他窗口已更新历史，自动合并未完成：" + err.message;
+      historyNotice = msg;
+      return { ok: false, state: "conflict", message: msg };
+    }
+  }
+  let serialized;
+  try {
+    serialized = JSON.stringify(merged);
+    if (typeof TextEncoder !== "undefined" && new TextEncoder().encode(serialized).length > MAX_HISTORY_BYTES) {
+      return {
+        ok: false,
+        state: "quota",
+        message: "复验历史超过 2 MiB 上限，请先备份全部历史并归档旧记录。",
+      };
+    }
+    localStorage.setItem(historyKeyFor(ws), serialized);
+    workspaceHistory = merged;
+    lastWrittenHistoryRaw = serialized;
+    historyCacheState = "ok";
+    return { ok: true, state: "ok", message: "" };
+  } catch {
+    historyCacheState = "quota";
+    return {
+      ok: false,
+      state: "quota",
+      message: "浏览器存储空间不足，未能保存历史记录。当前验收草稿已保留，请先备份全部历史。",
+    };
   }
 }
 
 function initHistory() {
   const ws = data.workspace || "";
   let base = emptyHistory(ws, data.project || "");
+  historyCacheState = "empty";
+  historyCorruptRaw = "";
+  historyCorruptDeferred = false;
+  lastWrittenHistoryRaw = null;
+  historyNotice = "";
   if (data.historyWarning) historyNotice = data.historyWarning;
   if (data.history) {
     try {
@@ -4630,18 +4852,59 @@ function initHistory() {
       historyNotice = "嵌入的历史摘要格式异常，已忽略。";
     }
   }
+  let raw = null;
+  let storageReadable = true;
   try {
-    const raw = localStorage.getItem(historyKeyFor(ws));
-    if (raw) {
-      const cached = validateHistory(JSON.parse(raw), ws);
-      base = mergeHistory(base, cached, ws);
-    }
+    raw = localStorage.getItem(historyKeyFor(ws));
   } catch {
-    historyNotice = historyNotice || "浏览器中缓存的复验历史已损坏，已忽略并保留当前批注。";
+    storageReadable = false;
+    historyCacheState = "unavailable";
+    historyNotice =
+      historyNotice || "浏览器禁止使用本地存储，复验历史仅在当前页面有效，关闭前请备份全部历史。";
+  }
+  if (storageReadable && raw !== null) {
+    const check = classifyHistoryCache(raw, ws);
+    if (check.state === "ok") {
+      try {
+        base = mergeHistory(base, check.doc, ws);
+        historyCacheState = "ok";
+        lastWrittenHistoryRaw = raw;
+      } catch (err) {
+        historyCacheState = "conflict";
+        historyNotice = "合并本机缓存历史时出错，已保留原始缓存：" + err.message;
+      }
+    } else if (check.state === "corrupt" || check.state === "incompatible") {
+      historyCacheState = check.state;
+      historyCorruptRaw = raw;
+      historyNotice = check.message;
+    }
   }
   workspaceHistory = base;
   updateHistoryTabBadge();
   $("historyTab").onclick = () => openHistory();
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("storage", (ev) => {
+      if (custom || !data.workspace || ev.key !== historyKeyFor(data.workspace)) return;
+      if (ev.newValue === null || ev.newValue === lastWrittenHistoryRaw) return;
+      const check = classifyHistoryCache(ev.newValue, data.workspace);
+      if (check.state === "ok") {
+        try {
+          workspaceHistory = mergeHistory(workspaceHistory, check.doc, data.workspace);
+          lastWrittenHistoryRaw = ev.newValue;
+          historyCacheState = "ok";
+          updateHistoryTabBadge();
+          if ($("historyView") && !$("historyView").hidden) renderHistory();
+        } catch (err) {
+          historyCacheState = "conflict";
+          historyNotice = "其他窗口已更新历史，请备份当前历史并刷新页面：" + err.message;
+        }
+      } else {
+        historyCacheState = check.state;
+        historyCorruptRaw = ev.newValue;
+        historyNotice = check.message;
+      }
+    });
+  }
   $("historyFile").onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
@@ -4649,34 +4912,82 @@ function initHistory() {
     if (!file || custom || historyFileBusy) return;
     historyFileBusy = true;
     try {
-      if (file.size > MAX_HISTORY_BYTES) throw Error("复验历史文件超过 2 MiB 上限。");
+      if (file.size > MAX_HISTORY_BYTES) throw Error("历史文件超过 2 MiB 上限，请先拆分或归档旧记录。");
       let parsed;
       try {
         parsed = JSON.parse(await file.text());
       } catch {
-        throw Error("复验历史文件无法解析，请选择有效的 JSON 文件。");
+        throw Error("无法读取这份历史记录。文件可能不是有效的 JSON，请选择当前项目导出的备份。");
       }
       if (custom || (trigger && !trigger.isConnected)) return;
+      let nextDoc;
       if (parsed && typeof parsed === "object" && parsed.schema === "doneack-round/1") {
         const resolved = resolveParentRound(workspaceHistory, parsed, data.workspace);
-        if (!resolved.existing) {
-          workspaceHistory = mergeHistory(
-            workspaceHistory,
-            {
-              ...emptyHistory(data.workspace, data.project, workspaceHistory.limit),
-              rounds: [resolved.round],
-            },
-            data.workspace,
-          );
-        }
+        nextDoc = resolved.existing
+          ? workspaceHistory
+          : mergeHistory(
+              workspaceHistory,
+              {
+                ...emptyHistory(data.workspace, data.project, workspaceHistory.limit),
+                rounds: [resolved.round],
+              },
+              data.workspace,
+            );
       } else {
-        workspaceHistory = mergeHistory(workspaceHistory, parsed, data.workspace);
+        nextDoc = mergeHistory(workspaceHistory, parsed, data.workspace);
       }
-      saveWorkspaceHistory();
+      // If recovering from corrupt/incompatible cache via backup restore, confirm before replacing raw cache.
+      if (historyCacheState === "corrupt" || historyCacheState === "incompatible") {
+        dialog(
+          "预览并确认恢复历史备份",
+          "<p>已校验这份备份属于当前项目，共 <b>" +
+            esc(nextDoc.rounds.length) +
+            "</b> 轮历史记录、<b>" +
+            esc(nextDoc.extensions.length) +
+            "</b> 条上限调整记录。当前验收草稿与人工决定不会被清空。</p>" +
+            "<p>建议先点击「备份原始记录」保留损坏数据，再确认恢复。</p>",
+          [
+            ["取消", () => modal.close()],
+            [
+              "确认恢复历史",
+              () => {
+                historyCacheState = "ok";
+                historyCorruptRaw = "";
+                historyCorruptDeferred = false;
+                lastWrittenHistoryRaw = null;
+                try {
+                  localStorage.setItem(historyKeyFor(data.workspace), JSON.stringify(nextDoc));
+                  lastWrittenHistoryRaw = JSON.stringify(nextDoc);
+                  workspaceHistory = nextDoc;
+                  historyNotice = "";
+                  modal.close();
+                  updateHistoryTabBadge();
+                  if (!$("historyView").hidden) renderHistory();
+                  renderBoard();
+                  toast("已从备份恢复复验历史，当前验收内容已保留");
+                } catch {
+                  historyCacheState = "quota";
+                  modal.close();
+                  toast("浏览器存储空间不足，未能写入恢复后的历史。");
+                }
+              },
+              "primary",
+            ],
+          ],
+        );
+        return;
+      }
+      const saved = saveWorkspaceHistory(nextDoc);
+      if (!saved.ok) {
+        if ($("importStatus")) text("importStatus", saved.message);
+        else toast(saved.message);
+        if (!$("historyView").hidden) renderHistory();
+        return;
+      }
       updateHistoryTabBadge();
       if (!$("historyView").hidden) renderHistory();
-      if ($("importStatus")) text("importStatus", "已合并复验历史（共 " + workspaceHistory.rounds.length + " 轮）。");
-      toast("已导入复验历史，当前批注未改动");
+      if ($("importStatus")) text("importStatus", "已恢复并合并复验历史（共 " + workspaceHistory.rounds.length + " 轮）。");
+      toast("已恢复历史备份，当前批注未改动");
     } catch (err) {
       if ($("importStatus")) text("importStatus", err.message);
       else toast(err.message);
@@ -4684,6 +4995,60 @@ function initHistory() {
       historyFileBusy = false;
     }
   };
+}
+
+function backupCorruptHistory() {
+  if (!historyCorruptRaw) return toast("没有可备份的原始缓存记录。");
+  download(
+    "DoneAck.history.corrupt-backup.txt",
+    historyCorruptRaw,
+    "text/plain;charset=utf-8",
+  );
+  toast("已下载原始损坏记录备份");
+}
+
+function confirmRebuildHistory() {
+  if (custom || !data.workspace) return;
+  dialog(
+    "确认重新建立复验历史",
+    "<p>将用空白历史替换当前浏览器中损坏或版本不兼容的历史缓存。<b>当前的观察记录、截图、验收说明和人工决定都会保留。</b></p>" +
+      '<div class="alert">如尚未保存损坏记录，建议先点击「备份原始记录」。重建后无法自动还原损坏缓存中的旧轮次。</div>',
+    [
+      ["取消", () => modal.close()],
+      [
+        "备份原始记录",
+        () => backupCorruptHistory(),
+      ],
+      [
+        "确认重建历史",
+        () => {
+          const fresh = emptyHistory(data.workspace, data.project || "");
+          let serialized;
+          try {
+            serialized = JSON.stringify(fresh);
+            localStorage.setItem(historyKeyFor(data.workspace), serialized);
+          } catch {
+            historyCacheState = "quota";
+            modal.close();
+            toast("浏览器存储空间不足，未能重建历史，请先清理浏览器空间。");
+            return;
+          }
+          workspaceHistory = fresh;
+          lastWrittenHistoryRaw = serialized;
+          historyCacheState = "ok";
+          historyCorruptRaw = "";
+          historyCorruptDeferred = false;
+          historyNotice = "";
+          modal.close();
+          updateHistoryTabBadge();
+          if (!$("historyView").hidden) renderHistory();
+          renderBoard();
+          toast("已重新建立复验历史，当前验收内容已保留");
+        },
+        "primary",
+      ],
+    ],
+  );
 }
 
 function historyAnalysis() {
@@ -4698,15 +5063,17 @@ function updateHistoryTabBadge() {
 }
 
 function recordCurrentRoundSnapshot(source = "report") {
-  if (custom || !workspaceHistory) return null;
+  if (custom || !workspaceHistory)
+    return { ok: false, state: "unavailable", message: "独立验收模式不记录项目历史。" };
   const snap = buildRoundSnapshot(data, state.annotations, { rework: false, source });
+  let candidate;
   const existingIdx = workspaceHistory.rounds.findIndex(
     (r) => r.revision && snap.revision && r.revision === snap.revision,
   );
   if (existingIdx >= 0) {
-    // Update current round's recorded decisions/outcomes in place without adding a new round.
     const prev = workspaceHistory.rounds[existingIdx];
-    workspaceHistory.rounds[existingIdx] = {
+    const rounds = workspaceHistory.rounds.slice();
+    rounds[existingIdx] = {
       ...snap,
       id: prev.id,
       seq: prev.seq,
@@ -4714,53 +5081,68 @@ function recordCurrentRoundSnapshot(source = "report") {
       parentId: prev.parentId,
       diff: prev.diff,
     };
+    candidate = { ...workspaceHistory, rounds };
   } else {
-    workspaceHistory = mergeHistory(
-      workspaceHistory,
-      { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [snap] },
-      data.workspace,
-    );
+    try {
+      candidate = mergeHistory(
+        workspaceHistory,
+        { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [snap] },
+        data.workspace,
+      );
+    } catch (err) {
+      return { ok: false, state: "capacity", message: err.message };
+    }
   }
-  saveWorkspaceHistory();
-  updateHistoryTabBadge();
-  return workspaceHistory;
+  const saved = saveWorkspaceHistory(candidate);
+  if (saved.ok) updateHistoryTabBadge();
+  return saved;
 }
 
 function recordReworkTransition(savedLegacy, comparison) {
-  if (custom || !workspaceHistory) return;
+  if (custom || !workspaceHistory)
+    return { ok: false, state: "unavailable", message: "独立验收模式不记录项目历史。" };
   const parent = resolveParentRound(workspaceHistory, savedLegacy, data.workspace);
-  if (!parent.existing) {
-    workspaceHistory = mergeHistory(
-      workspaceHistory,
-      { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [parent.round] },
+  let candidate = workspaceHistory;
+  try {
+    if (!parent.existing) {
+      candidate = mergeHistory(
+        candidate,
+        { ...emptyHistory(data.workspace, data.project, candidate.limit), rounds: [parent.round] },
+        data.workspace,
+      );
+    }
+    const diff = {
+      added: comparison.rows.filter((r) => r.change === "added").map((r) => r.id),
+      removed: comparison.rows.filter((r) => r.change === "removed").map((r) => r.id),
+      changed: comparison.rows.filter((r) => r.change === "changed").map((r) => r.id),
+      evidenceChanged: comparison.rows.filter((r) => r.change === "evidence_changed").map((r) => r.id),
+      reusable: comparison.rows.filter((r) => r.change === "reusable").map((r) => r.id),
+    };
+    const newRound = buildRoundSnapshot(data, comparison.annotations, {
+      rework: true,
+      parentId: parent.id,
+      diff,
+      source: "report",
+    });
+    candidate = mergeHistory(
+      candidate,
+      { ...emptyHistory(data.workspace, data.project, candidate.limit), rounds: [newRound] },
       data.workspace,
     );
+  } catch (err) {
+    return { ok: false, state: "capacity", message: err.message };
   }
-  const diff = {
-    added: comparison.rows.filter((r) => r.change === "added").map((r) => r.id),
-    removed: comparison.rows.filter((r) => r.change === "removed").map((r) => r.id),
-    changed: comparison.rows.filter((r) => r.change === "changed").map((r) => r.id),
-    evidenceChanged: comparison.rows.filter((r) => r.change === "evidence_changed").map((r) => r.id),
-    reusable: comparison.rows.filter((r) => r.change === "reusable").map((r) => r.id),
-  };
-  const newRound = buildRoundSnapshot(data, comparison.annotations, {
-    rework: true,
-    parentId: parent.id,
-    diff,
-    source: "report",
-  });
-  workspaceHistory = mergeHistory(
-    workspaceHistory,
-    { ...emptyHistory(data.workspace, data.project, workspaceHistory.limit), rounds: [newRound] },
-    data.workspace,
-  );
-  saveWorkspaceHistory();
-  updateHistoryTabBadge();
+  const saved = saveWorkspaceHistory(candidate);
+  if (saved.ok) updateHistoryTabBadge();
+  return saved;
 }
 
 function exportHistoryFile() {
   if (custom || !workspaceHistory) return;
-  recordCurrentRoundSnapshot("report");
+  const saved = recordCurrentRoundSnapshot("report");
+  if (!saved.ok) {
+    toast("已导出已有历史备份（未写入当前轮：" + saved.message + "）");
+  }
   download(
     "DoneAck.history.json",
     JSON.stringify(workspaceHistory, null, 2),
@@ -4779,7 +5161,7 @@ function openExtendLimitDialog() {
       MIN_REWORK_LIMIT +
       "–" +
       MAX_REWORK_LIMIT +
-      "）。本次操作将记入可追溯的历史延长记录，不会自动通过任何验收项。</p>" +
+      "）。本次操作将记入可追溯的历史调整记录，不会自动通过任何验收项。</p>" +
       '<label for="newLimit">新的返工上限</label>' +
       '<input id="newLimit" type="number" min="' +
       MIN_REWORK_LIMIT +
@@ -4799,13 +5181,17 @@ function openExtendLimitDialog() {
           const val = Number($("newLimit").value);
           const reason = $("extendReason").value;
           try {
-            workspaceHistory = applyHistoryExtension(
+            const candidate = applyHistoryExtension(
               workspaceHistory,
               val,
               reason,
               data.workspace,
             );
-            saveWorkspaceHistory();
+            const saved = saveWorkspaceHistory(candidate);
+            if (!saved.ok) {
+              text("extendError", saved.message);
+              return;
+            }
             updateHistoryTabBadge();
             modal.close();
             if (!$("historyView").hidden) renderHistory();
@@ -4888,15 +5274,45 @@ function renderHistory() {
       "</div></section>"
     : "";
 
-  const noticeHtml = historyNotice
-    ? '<div class="alert">' + esc(historyNotice) + "</div>"
+  const showRecoveryBanner =
+    (historyCacheState === "corrupt" || historyCacheState === "incompatible") &&
+    !historyCorruptDeferred;
+  const recoveryHtml = showRecoveryBanner
+    ? '<section class="historyAlert" id="historyRecoveryBanner">' +
+      "<h3>" +
+      esc(
+        historyCacheState === "incompatible"
+          ? "检测到本机复验历史版本不兼容"
+          : "检测到本机复验历史损坏",
+      ) +
+      "</h3>" +
+      "<p>当前验收内容已保留，历史记录暂时无法读取。你可以先备份原始记录，再从备份恢复或重新建立历史。</p>" +
+      '<div class="historyActions">' +
+      '<button id="histBackupRaw" class="basic">备份原始记录</button>' +
+      '<button id="histRestoreBackup" class="basic">从备份恢复</button>' +
+      '<button id="histRebuild" class="basic">重新建立历史</button>' +
+      '<button id="histDeferRecovery" class="linkBtn">暂不处理</button>' +
+      "</div></section>"
     : "";
+
+  const noticeHtml =
+    historyNotice && !showRecoveryBanner
+      ? '<div class="alert" id="historyNotice">' + esc(historyNotice) + "</div>"
+      : "";
 
   const overviewHtml =
     '<section class="historyOverview">' +
     [
       ["当前验收轮次", "第 " + info.currentRound + " 轮"],
-      ["返工轮次 / 上限", info.reworkUsed + " / " + info.reworkLimit],
+      [
+        "当前连续返工 / 上限",
+        info.reworkUsed +
+          " / " +
+          info.reworkLimit +
+          (info.totalReworkRounds !== info.reworkUsed
+            ? "（累计 " + info.totalReworkRounds + "）"
+            : ""),
+      ],
       ["累计退回次数", String(info.totalRejections)],
       ["本轮待复验", String(info.pendingReverifyCount)],
       [
@@ -4998,7 +5414,7 @@ function renderHistory() {
           .join("")
       : '<p class="mapHint">尚无已保存的历史轮次。点击「保存当前轮次摘要」、导入复验历史，或完成一次「开始复验」后将自动记录时间线。</p>') +
     (info.extensions.length
-      ? '<details class="timelineItem"><summary><b>返工上限调整记录（' +
+      ? '<details class="timelineItem" open><summary><b>返工上限调整记录（' +
         info.extensions.length +
         " 条）</b></summary>" +
         info.extensions
@@ -5009,7 +5425,7 @@ function renderHistory() {
               " → " +
               esc(e.toLimit) +
               " 轮</span><small>" +
-              esc(e.time ? when(e.time) : "") +
+              esc(e.time ? when(e.time) : "时间未知") +
               "</small><p>" +
               esc(e.reason) +
               "</p></div>",
@@ -5137,6 +5553,7 @@ function renderHistory() {
     : '<div class="blank">请选择左侧验收项查看单项历史。</div>';
 
   $("historyView").innerHTML =
+    recoveryHtml +
     noticeHtml +
     interventionHtml +
     overviewHtml +
@@ -5162,11 +5579,20 @@ function renderHistory() {
     detailHtml +
     "</div></div></section>";
 
+  if ($("histBackupRaw")) $("histBackupRaw").onclick = backupCorruptHistory;
+  if ($("histRestoreBackup")) $("histRestoreBackup").onclick = () => $("historyFile").click();
+  if ($("histRebuild")) $("histRebuild").onclick = confirmRebuildHistory;
+  if ($("histDeferRecovery"))
+    $("histDeferRecovery").onclick = () => {
+      historyCorruptDeferred = true;
+      renderHistory();
+    };
   if ($("histSave"))
     $("histSave").onclick = () => {
-      recordCurrentRoundSnapshot("report");
+      const saved = recordCurrentRoundSnapshot("report");
       renderHistory();
-      toast("已保存本轮摘要到复验历史");
+      if (saved.ok) toast("已保存本轮摘要到复验历史");
+      else toast(saved.message);
     };
   if ($("histExport")) $("histExport").onclick = exportHistoryFile;
   if ($("histExportAlert")) $("histExportAlert").onclick = exportHistoryFile;
@@ -6348,10 +6774,11 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
   const legacyId = savedLegacy
     ? resolveParentRound(workspaceHistory, savedLegacy, data.workspace).id
     : null;
+  const histInfo = workspaceHistory ? historyAnalysis() : null;
   const limitGate =
     mode === "preview" && workspaceHistory
-      ? canStartReworkRound(workspaceHistory, legacyId, data.revision)
-      : { allowed: true, duplicate: false, paused: false, reason: "" };
+      ? canStartReworkRound(workspaceHistory, legacyId, data.revision, histInfo)
+      : { allowed: true, duplicate: false, paused: false, requiresConfirm: false, reason: "" };
   const metrics = [
     ["上轮退回", c.returned],
     ["需重新验证", c.reverify],
@@ -6370,10 +6797,21 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
             [
               "开始复验",
               () => {
+                if (limitGate.requiresConfirm && !$("confirmRepeatBypass")?.checked) {
+                  toast("请先勾选确认已排查重复失败原因。");
+                  return;
+                }
+                let histSaved = { ok: true, message: "" };
+                if (savedLegacy) {
+                  histSaved = recordReworkTransition(savedLegacy, comparison);
+                  if (!histSaved.ok && histSaved.state === "capacity") {
+                    toast(histSaved.message);
+                    return;
+                  }
+                }
                 boardState().lastPacket = "edited";
                 boardState().annotations = comparison.annotations;
                 state.roundCompare = serializeRoundCompare(comparison);
-                if (savedLegacy) recordReworkTransition(savedLegacy, comparison);
                 view = "all";
                 const firstReturned = items().findIndex(
                   (r) => comparison.annotations[r.id]?.previous,
@@ -6390,7 +6828,11 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
                 dirty();
                 modal.close();
                 renderBoard();
-                toast("已开始复验，所有决定已重置为待确认");
+                toast(
+                  histSaved.ok
+                    ? "已开始复验，所有决定已重置为待确认"
+                    : "已开始复验，但历史记录未能保存：" + histSaved.message,
+                );
               },
               "primary",
             ],
@@ -6412,14 +6854,18 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
     mode === "preview" ? "复验对照预览" : "本轮复验对照",
     '<p class="roundNote">' +
       (mode === "preview"
-        ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。仅基于 doneack-round/1 已有字段比对，不含上轮测试明细或代码差异。"
+        ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。"
         : "本轮复验对照摘要（仅内部可见，不会导出到客户验收页）。点击条目可直接定位到对应验收项。") +
       "</p>" +
       (!limitGate.allowed
         ? '<div class="roundAlert" id="roundLimitBlocked"><b>已达到返工轮次上限 · 暂停开始新一轮复验</b><p>' +
           esc(limitGate.reason) +
           "</p></div>"
-        : "") +
+        : limitGate.requiresConfirm
+          ? '<div class="roundAlert" id="roundRepeatWarning"><b>检测到确认重复失败 · 请确认后继续</b><p>' +
+            esc(limitGate.reason) +
+            '</p><label><input type="checkbox" id="confirmRepeatBypass"> 我已排查重复失败原因，确认仍开始新一轮复验</label></div>'
+          : "") +
       (mode === "preview" && c.matched === 0
         ? '<div class="alert">两轮没有编号和定义完全一致的验收项，旧观察、截图与退回标记都不会自动套用。</div>'
         : "") +

@@ -487,6 +487,143 @@ class HistoryModuleTests(unittest.TestCase):
         )
         self.assertEqual(p_skill.returncode, 0)
 
+    def test_shared_timezone_and_cycle_parity(self):
+        """Milestone A: cross-timezone sorting, invalid timestamps, un-audited limit guard, and cycle stats."""
+        fixture_path = Path(__file__).resolve().parent / "fixtures" / "history_shared.json"
+        fx = json.loads(fixture_path.read_text("utf8"))
+        ws = fx["workspace"]
+
+        base = history.empty_history(ws, "parity", limit=3)
+        inc = history.empty_history(ws, "parity", limit=3)
+        inc["extensions"] = fx["timezone_extensions"]
+        merged = history.merge_history(base, inc, ws)
+        self.assertEqual(merged["limit"], fx["expected_timezone_limit"])
+        self.assertEqual([e["id"] for e in merged["extensions"]], fx["expected_timezone_order"])
+
+        # Un-audited raised limit without extension MUST NOT silently raise local limit
+        un_audited = history.empty_history(ws, "parity", limit=12)
+        self.assertEqual(history.merge_history(base, un_audited, ws)["limit"], 3)
+        # Tightening without extensions is permitted
+        tightened = history.empty_history(ws, "parity", limit=2)
+        self.assertEqual(history.merge_history(base, tightened, ws)["limit"], 2)
+
+        # Consecutive rework cycle resets only after genuinely accepted full round (not fake partial accepted)
+        cycle_doc = history.empty_history(ws, "parity", limit=3)
+        cycle_doc["rounds"] = fx["cycle_rounds"]
+        report = {
+            "workspace": ws,
+            "revision": "rev-live",
+            "criteria": [
+                {
+                    "id": "AC-01",
+                    "title": "功能一",
+                    "kind": "unittest",
+                    "status": "failed",
+                    "evidenceKey": None,
+                    "unmet": ["t.a"],
+                    "result": {"code": 1, "cases": {"t.a": "failed"}},
+                }
+            ],
+        }
+        info = history.analyze(cycle_doc, report)
+        self.assertEqual(info["rework_used"], fx["expected_consecutive_rework"])
+        self.assertEqual(info["total_rework_rounds"], fx["expected_total_rework"])
+
+    def test_capacity_errors_and_pending_def_change(self):
+        """Milestone A: >50 rounds / >20 extensions raise errors, compact save, and pending-failed def change."""
+        self._write_fixture()
+        ws = core.home_for(self.repo).name
+
+        def mk_round(i):
+            return {
+                "id": f"rnd-{i}",
+                "seq": i + 1,
+                "rework": i > 0,
+                "parentId": f"rnd-{i-1}" if i else None,
+                "createdAt": "2026-12-24T10:00:00Z",
+                "source": "report",
+                "revision": f"rev-{i}",
+                "head": "abc",
+                "branch": "main",
+                "fingerprint": "f" * 16,
+                "planDigest": "p" * 16,
+                "planTitle": "cap",
+                "outcome": "rework_requested",
+                "pendingIssues": 1,
+                "diff": {"added": [], "removed": [], "changed": [], "evidenceChanged": [], "reusable": []},
+                "criteria": [
+                    {
+                        "id": "AC-01",
+                        "title": "负折扣率不应增加实付",
+                        "kind": "unittest",
+                        "defDigest": history.definition_digest("负折扣率不应增加实付", "unittest"),
+                        "evidenceKey": f"{i:064x}",
+                        "evidenceStatus": "failed",
+                        "decision": "pending",
+                        "reason": "",
+                        "unmet": ["test_coupons.CouponTest.test_neg"],
+                        "failedCases": ["test_coupons.CouponTest.test_neg"],
+                        "exitCode": 1,
+                        "failureSummary": "failed",
+                    }
+                ],
+            }
+
+        # 50 + 1 raises explicit error instead of silently dropping round 51
+        d50 = history.empty_history(ws, self.repo.name, limit=20)
+        d50["rounds"] = [mk_round(i) for i in range(50)]
+        d1 = history.empty_history(ws, self.repo.name, limit=20)
+        d1["rounds"] = [mk_round(50)]
+        with self.assertRaises(core.LensError):
+            history.merge_history(d50, d1, ws)
+
+        # 15 + 10 extensions raises explicit error instead of truncating newest records
+        e15 = history.empty_history(ws, self.repo.name, limit=15)
+        e15["extensions"] = [
+            {"id": f"ea-{i}", "time": f"2026-12-24T09:{i:02d}:00Z", "fromLimit": 1, "toLimit": 15, "reason": "a"}
+            for i in range(15)
+        ]
+        e10 = history.empty_history(ws, self.repo.name, limit=10)
+        e10["extensions"] = [
+            {"id": f"eb-{i}", "time": f"2026-12-24T10:{i:02d}:00Z", "fromLimit": 15, "toLimit": 10, "reason": "b"}
+            for i in range(10)
+        ]
+        with self.assertRaises(core.LensError):
+            history.merge_history(e15, e10, ws)
+
+        # save_history writes compact JSON (no pretty-print bloat)
+        saved = history.save_history(self.repo, d50)
+        disk_raw = history.history_path(self.repo).read_bytes()
+        self.assertNotIn(b"\n  ", disk_raw)
+        self.assertEqual(len(saved["rounds"]), 50)
+
+        # BUG-09: failed + pending item renamed/changed to manual MUST be flagged removed_or_changed
+        one_fail = history.empty_history(ws, self.repo.name, limit=3)
+        one_fail["rounds"] = [mk_round(0)]
+        mutated_plan_report = {
+            "workspace": ws,
+            "revision": "rev-mutated",
+            "criteria": [
+                {
+                    "id": "AC-01",
+                    "title": "改为人工检查",
+                    "kind": "manual",
+                    "status": "manual",
+                    "evidenceKey": None,
+                }
+            ],
+        }
+        info_mut = history.analyze(one_fail, mutated_plan_report)
+        ac1 = next(c for c in info_mut["criteria"] if c["id"] == "AC-01")
+        self.assertEqual(ac1["lifecycle"], "removed_or_changed")
+        self.assertIn("不能自动视为已修复", ac1["repeat_detail"])
+        self.assertIn("AC-01", info_mut["unresolved"])
+
+        # Removed failed+pending criterion MUST remain unresolved
+        removed_report = {"workspace": ws, "revision": "rev-removed", "criteria": []}
+        info_rem = history.analyze(one_fail, removed_report)
+        self.assertIn("AC-01", info_rem["unresolved"])
+
 
 if __name__ == "__main__":
     unittest.main()

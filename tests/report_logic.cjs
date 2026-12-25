@@ -577,6 +577,52 @@ context.__rwPaused = { ...context.__rwInput, historySummary: hInfo };
 assert.match(run("reworkTask(__rwPaused)"), /已触发人工介入暂停条件/);
 assert.match(run("reworkTask(__rwPaused)"), /doneack_history/);
 
+// Milestone A: Shared fixture parity (cross-timezone ordering, invalid timestamps, un-audited limit, cycle stats)
+const sharedFx = JSON.parse(fs.readFileSync("tests/fixtures/history_shared.json", "utf8"));
+context.__fx = sharedFx;
+const fxBase = run(`emptyHistory(__fx.workspace, "parity", 3)`);
+context.__fxBase = fxBase;
+context.__fxInc = { ...fxBase, limit: 3, extensions: sharedFx.timezone_extensions };
+const fxMerged = run("mergeHistory(__fxBase, __fxInc, __fx.workspace)");
+assert.equal(fxMerged.limit, sharedFx.expected_timezone_limit);
+assert.equal(fxMerged.extensions.map((x) => x.id).join(","), sharedFx.expected_timezone_order.join(","));
+
+// Un-audited raised limit without extensions MUST NOT raise local limit
+context.__fxHigh = { ...fxBase, limit: 12 };
+assert.equal(run("mergeHistory(__fxBase, __fxHigh, __fx.workspace)").limit, 3);
+context.__fxLow = { ...fxBase, limit: 2 };
+assert.equal(run("mergeHistory(__fxBase, __fxLow, __fx.workspace)").limit, 2);
+
+// Consecutive rework cycle resets only after genuinely accepted full round
+context.__fxCycleDoc = { ...fxBase, limit: 3, rounds: sharedFx.cycle_rounds };
+context.__fxCycleLive = {
+  workspace: sharedFx.workspace,
+  revision: "rev-live",
+  criteria: [{ id: "AC-01", title: "功能一", kind: "unittest", status: "failed", evidenceKey: null, unmet: ["t.a"], result: { code: 1, cases: { "t.a": "failed" } } }],
+};
+const fxCycleInfo = run("analyzeHistory(__fxCycleDoc, __fxCycleLive, {})");
+assert.equal(fxCycleInfo.reworkUsed, sharedFx.expected_consecutive_rework);
+assert.equal(fxCycleInfo.totalReworkRounds, sharedFx.expected_total_rework);
+
+// 7-state cache classifier distinguishes corrupt, incompatible, empty, ok
+assert.equal(run(`classifyHistoryCache(null, "${wsH}").state`), "empty");
+assert.equal(run(`classifyHistoryCache("{bad", "${wsH}").state`), "corrupt");
+assert.equal(run(`classifyHistoryCache(JSON.stringify({schema:"doneack-history/99",workspace:"${wsH}"}), "${wsH}").state`), "incompatible");
+assert.equal(run(`classifyHistoryCache(JSON.stringify(__hDoc), "${wsH}").state`), "ok");
+
+// Capacity overflow throws explicit error (no silent drop)
+context.__e15 = { ...fxBase, limit: 15, extensions: Array.from({ length: 15 }, (_, i) => ({ id: "ea-" + i, time: "2026-12-24T09:" + String(i).padStart(2, "0") + ":00Z", fromLimit: 1, toLimit: 15, reason: "a" })) };
+context.__e10 = { ...fxBase, limit: 10, extensions: Array.from({ length: 10 }, (_, i) => ({ id: "eb-" + i, time: "2026-12-24T10:" + String(i).padStart(2, "0") + ":00Z", fromLimit: 15, toLimit: 10, reason: "b" })) };
+assert.throws(() => run("mergeHistory(__e15, __e10, __fx.workspace)"), /20 条上限/);
+
+// Confirmed repeat failure under numeric limit sets requiresConfirm=true
+assert.equal(run('canStartReworkRound(__hExtended, "rw-1", "rev-3", analyzeHistory(__hExtended, __hLive, {})).requiresConfirm'), true);
+
+// Pending failed item changed to manual flags removed_or_changed
+context.__mutLive = { workspace: wsH, revision: "rev-mut", time: "", criteria: [{ id: "AC-01", title: "改为人工", kind: "manual", status: "manual", evidenceKey: null }] };
+context.__pendFailDoc = { ...context.__hBase, limit: 3, rounds: [{ ...context.__hR1, criteria: [{ ...context.__hR1.criteria[0], evidenceStatus: "failed", decision: "pending", reason: "" }] }] };
+assert.equal(run("analyzeHistory(__pendFailDoc, __mutLive, {}).criteria[0].lifecycle"), "removed_or_changed");
+
 run("files.length=0;state.done=[];refresh()");
 assert.equal(e.target.hidden, true);
 assert.match(e.empty.innerHTML, /没有可见差异/);
