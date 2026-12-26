@@ -1592,11 +1592,11 @@ function recordCurrentRoundSnapshot(source = "report") {
   return saved;
 }
 
-function recordReworkTransition(savedLegacy, comparison) {
+function recordReworkTransition(savedLegacy, comparison, baseOverride = null) {
   if (custom || !workspaceHistory)
     return { ok: false, state: "unavailable", message: "独立验收模式不记录项目历史。" };
-  const parent = resolveParentRound(workspaceHistory, savedLegacy, data.workspace);
-  let candidate = workspaceHistory;
+  let candidate = baseOverride || workspaceHistory;
+  const parent = resolveParentRound(candidate, savedLegacy, data.workspace);
   try {
     if (!parent.existing) {
       candidate = mergeHistory(

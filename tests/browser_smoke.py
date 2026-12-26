@@ -1164,7 +1164,29 @@ def multi_round_history(browser, folder):
     page.get_by_role("button", name="取消").click()
     page.locator("#board .criterion", has_text="AC-02").click()
     expect(page.locator("#reason")).to_have_value("保留说明-A1")
+    # Browser-exported doneack-session/1 imports cleanly into Python CLI (SHA-256 parity!) and tampered fails
+    cli("history", "--import", str(sess_path), code=0)
+    bad_sess = folder / "tampered.session.json"
+    bad_sess.write_text(json.dumps({**sess_obj, "title": "tampered"}, ensure_ascii=False), "utf8")
+    cli("history", "--import", str(bad_sess), code=2)
+    # A5: Importing history with higher limit prompts human confirmation instead of silently raising limit
+    raise_h = folder / "raise-limit.history.json"
+    raise_h.write_text(json.dumps({
+        "schema": "doneack-history/1",
+        "workspace": sess_obj["workspace"],
+        "project": "p",
+        "limit": 9,
+        "extensions": [{"id": "ext-high-9", "time": "2099-01-01T10:00:00Z", "fromLimit": 3, "toLimit": 9, "reason": "外部试图提权至9"}],
+        "rounds": [],
+    }, ensure_ascii=False), "utf8")
+    page.click("#historyTab")
+    page.set_input_files("#historyFile", raise_h)
+    expect(page.locator("#modal")).to_be_visible()
+    expect(page.locator("#body")).to_contain_text("外部试图提权至9")
+    page.get_by_role("button", name="仅合并轮次（保持上限 3）").click()
+    expect(page.locator("#nHistory")).to_have_text("0/3")
     # Client export contains ZERO session archive markers
+    page.click("#boardTab")
     page.click("#share")
     sess_client = download(page, "#actions button:last-child", folder / "c-sess-check.html")
     for leak in ["doneack-session/1", "historySummary", "roundSnapshot", "保留说明-A1"]:
@@ -1179,7 +1201,7 @@ def multi_round_history(browser, folder):
 
     assert not errors, errors
     page.close()
-    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, guidance, session archive, 6 viewports, privacy and mobile")
+    print("PASS · v0.5 multi-round history, repeat-failure detection, limit pause/extension, recovery, multi-tab, quota, A5 guard, guidance, onboarding, session archive, 7 viewports, privacy and mobile")
 
 
 if __name__ == "__main__":

@@ -5483,11 +5483,11 @@ function recordCurrentRoundSnapshot(source = "report") {
   return saved;
 }
 
-function recordReworkTransition(savedLegacy, comparison) {
+function recordReworkTransition(savedLegacy, comparison, baseOverride = null) {
   if (custom || !workspaceHistory)
     return { ok: false, state: "unavailable", message: "独立验收模式不记录项目历史。" };
-  const parent = resolveParentRound(workspaceHistory, savedLegacy, data.workspace);
-  let candidate = workspaceHistory;
+  let candidate = baseOverride || workspaceHistory;
+  const parent = resolveParentRound(candidate, savedLegacy, data.workspace);
   try {
     if (!parent.existing) {
       candidate = mergeHistory(
@@ -7998,16 +7998,17 @@ function renderRoundAlerts(alerts) {
   );
 }
 
-function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
+function showRoundComparison(comparison, mode = "preview", savedLegacy = null, pendingSessionHistory = null) {
   let activeFilter = "all";
   const c = comparison.counts;
+  const effectiveHistory = pendingSessionHistory || workspaceHistory;
   const legacyId = savedLegacy
-    ? resolveParentRound(workspaceHistory, savedLegacy, data.workspace).id
+    ? resolveParentRound(effectiveHistory, savedLegacy, data.workspace).id
     : null;
-  const histInfo = workspaceHistory ? historyAnalysis() : null;
+  const histInfo = effectiveHistory ? analyzeHistory(effectiveHistory, data, state.annotations) : null;
   const limitGate =
-    mode === "preview" && workspaceHistory
-      ? canStartReworkRound(workspaceHistory, legacyId, data.revision, histInfo)
+    mode === "preview" && effectiveHistory
+      ? canStartReworkRound(effectiveHistory, legacyId, data.revision, histInfo)
       : { allowed: true, duplicate: false, paused: false, requiresConfirm: false, reason: "" };
   const metrics = [
     ["上轮退回", c.returned],
@@ -8033,7 +8034,7 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
                   return;
                 }
                 if (savedLegacy) {
-                  const histSaved = recordReworkTransition(savedLegacy, comparison);
+                  const histSaved = recordReworkTransition(savedLegacy, comparison, pendingSessionHistory);
                   if (!histSaved.ok) {
                     text("roundSaveError", histSaved.message);
                     return;
@@ -8295,6 +8296,16 @@ function saveSessionArchive() {
 
 function showUnifiedImportPreview(preview) {
   const hasConflictDraft = preview.replacesDraft;
+  let histPlan = null;
+  if (preview.type === "doneack-history/1" && workspaceHistory) {
+    histPlan = inspectHistoryImport(workspaceHistory, preview.parsed, data.workspace);
+  } else if (preview.type === "doneack-session/1" && preview.parsed.historySummary && workspaceHistory) {
+    try {
+      histPlan = inspectHistoryImport(workspaceHistory, preview.parsed.historySummary, data.workspace);
+    } catch (err) {
+      histPlan = { error: err.message };
+    }
+  }
   const rows = [
     ["记录类型", preview.typeLabel],
     ["项目名称", preview.title],
@@ -8304,85 +8315,156 @@ function showUnifiedImportPreview(preview) {
     ["无法恢复项目数", String(preview.unrecoverable)],
     ["将失效的旧证据", String(preview.invalidatedCount)],
     ["是否替换当前草稿", hasConflictDraft ? "是（确认后替换）" : "否（仅追加/合并）"],
+    ...(histPlan && !histPlan.error
+      ? [
+          [
+            "历史合并明细",
+            "新增 " + histPlan.newRounds + " 轮 · 跳过重复 " + histPlan.duplicateRounds + " 轮 · 新增调整 " + histPlan.newExtensionsCount + " 条",
+          ],
+        ]
+      : []),
   ];
+  const limitWarningHtml =
+    histPlan && histPlan.raisesLimit
+      ? '<div class="roundAlert"><b>注意：文件包含更高的返工上限（当前 ' +
+        esc(histPlan.currentLimit) +
+        " 轮 → 文件 " +
+        esc(histPlan.incomingLimit) +
+        " 轮）</b><p>导入文件默认不会静默提高本机权限，请核对以下调整记录后由你选择：</p><ul>" +
+        histPlan.raisingExtensions
+          .map(
+            (ex) =>
+              "<li>" +
+              esc(ex.fromLimit + " → " + ex.toLimit + " 轮") +
+              "（" +
+              esc(ex.time ? when(ex.time) : "时间未知") +
+              "）：" +
+              esc(ex.reason) +
+              "</li>",
+          )
+          .join("") +
+        "</ul></div>"
+      : "";
+
+  const applyImport = (allowLimitIncrease) => {
+    if (preview.type === "doneack-session/1") {
+      const clean = preview.parsed;
+      const chosenHistory =
+        histPlan && !histPlan.error
+          ? allowLimitIncrease
+            ? histPlan.mergedFull
+            : histPlan.mergedPreserveLimit
+          : null;
+      if (preview.sameRevision) {
+        if (chosenHistory) {
+          const savedH = saveWorkspaceHistory(chosenHistory);
+          if (!savedH.ok) toast("历史部分未能保存：" + savedH.message);
+          else updateHistoryTabBadge();
+        }
+        // Defense-in-depth: even on same revision, only restore photos when evidenceKey still matches.
+        const oldKeyById = new Map((clean.roundSnapshot?.rows || []).map((r) => [r.id, r.key]));
+        const safeAnns = {};
+        for (const r of items()) {
+          const a = clean.annotations[r.id];
+          if (!a) continue;
+          const oldKey = oldKeyById.get(r.id);
+          const sameKey =
+            validEvidenceKey(oldKey, data.workspace) &&
+            validEvidenceKey(r.evidenceKey, data.workspace) &&
+            oldKey === r.evidenceKey;
+          safeAnns[r.id] = {
+            ...a,
+            photo: sameKey ? a.photo : "",
+            decision: a.decision === "accepted" && !allowed(r) ? "pending" : a.decision,
+          };
+        }
+        boardState().lastPacket = "edited";
+        boardState().annotations = safeAnns;
+        dirty();
+        modal.close();
+        renderBoard();
+        toast("已恢复同一版本的本次验收进度");
+        return;
+      }
+      // Cross-revision: defer history write until user explicitly clicks 「开始复验」 inside showRoundComparison!
+      modal.close();
+      showRoundComparison(preview.comparison, "preview", clean.roundSnapshot, chosenHistory);
+      return;
+    }
+    if (preview.type === "doneack-round/1") {
+      modal.close();
+      showRoundComparison(preview.comparison, "preview", preview.parsed);
+      return;
+    }
+    if (preview.type === "doneack-history/1") {
+      const targetDoc = allowLimitIncrease ? histPlan.mergedFull : histPlan.mergedPreserveLimit;
+      const saved = saveWorkspaceHistory(targetDoc);
+      modal.close();
+      if (saved.ok) {
+        updateHistoryTabBadge();
+        if (!$("historyView").hidden) renderHistory();
+        toast(
+          "已恢复历史备份（新增 " +
+            histPlan.newRounds +
+            " 轮 · 跳过重复 " +
+            histPlan.duplicateRounds +
+            " 轮" +
+            (histPlan.raisesLimit && !allowLimitIncrease ? " · 保留本机上限 " + histPlan.currentLimit : "") +
+            "）",
+        );
+      } else {
+        toast(saved.message);
+      }
+      return;
+    }
+    if (preview.type === "doneack-review/1") {
+      boardState().annotations = preview.parsed;
+      dirty();
+      modal.close();
+      view = "all";
+      renderBoard();
+      toast("已读取客户验收结果");
+      return;
+    }
+    if (preview.type === "doneack-draft/1") {
+      custom = preview.parsed;
+      dirty();
+      modal.close();
+      index = 0;
+      view = "all";
+      changeTab(true);
+      renderBoard();
+      toast("已载入独立人工验收草稿");
+    }
+  };
+
+  const actions = [["取消", () => modal.close()]];
+  if (histPlan && histPlan.raisesLimit) {
+    actions.push([
+      "仅继续（保持上限 " + histPlan.currentLimit + "）",
+      () => applyImport(false),
+    ]);
+    actions.push([
+      "确认并应用新上限 " + histPlan.incomingLimit,
+      () => applyImport(true),
+      "primary",
+    ]);
+  } else {
+    actions.push(["确认继续", () => applyImport(false), "primary"]);
+  }
+
   dialog(
     "确认恢复：" + preview.typeLabel,
     '<div class="alert">' +
       esc(preview.boundaryNote) +
-      '</div><dl class="techList">' +
+      "</div>" +
+      limitWarningHtml +
+      '<dl class="techList">' +
       rows
         .map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>")
         .join("") +
       "</dl>",
-    [
-      ["取消", () => modal.close()],
-      [
-        "确认继续",
-        () => {
-          if (preview.type === "doneack-session/1") {
-            const clean = preview.parsed;
-            if (clean.historySummary && workspaceHistory) {
-              try {
-                const merged = mergeHistory(workspaceHistory, clean.historySummary, data.workspace);
-                saveWorkspaceHistory(merged);
-              } catch (err) {
-                toast("历史部分未能合并：" + err.message);
-              }
-            }
-            if (preview.sameRevision) {
-              boardState().lastPacket = "edited";
-              boardState().annotations = clean.annotations;
-              dirty();
-              modal.close();
-              renderBoard();
-              toast("已恢复同一版本的本次验收进度");
-              return;
-            }
-            modal.close();
-            showRoundComparison(preview.comparison, "preview", clean.roundSnapshot);
-            return;
-          }
-          if (preview.type === "doneack-round/1") {
-            modal.close();
-            showRoundComparison(preview.comparison, "preview", preview.parsed);
-            return;
-          }
-          if (preview.type === "doneack-history/1") {
-            const merged = mergeHistory(workspaceHistory, preview.parsed, data.workspace);
-            const saved = saveWorkspaceHistory(merged);
-            modal.close();
-            if (saved.ok) {
-              updateHistoryTabBadge();
-              if (!$("historyView").hidden) renderHistory();
-              toast("已恢复并合并历史备份");
-            } else {
-              toast(saved.message);
-            }
-            return;
-          }
-          if (preview.type === "doneack-review/1") {
-            boardState().annotations = preview.parsed;
-            dirty();
-            modal.close();
-            view = "all";
-            renderBoard();
-            toast("已读取客户验收结果");
-            return;
-          }
-          if (preview.type === "doneack-draft/1") {
-            custom = preview.parsed;
-            dirty();
-            modal.close();
-            index = 0;
-            view = "all";
-            changeTab(true);
-            renderBoard();
-            toast("已载入独立人工验收草稿");
-          }
-        },
-        "primary",
-      ],
-    ],
+    actions,
   );
 }
 
@@ -8420,18 +8502,24 @@ $("unifiedImportFile").onchange = async (e) => {
 function operations() {
   if (fileBusy) return toast("请等待截图处理完成");
   const syncInfo = !custom ? currentSyncStatus() : describeSyncStatus({ isCustom: true });
+  const boundaryHtml =
+    '<div class="boundaryGrid">' +
+    '<div class="boundaryBox"><b>发给客户</b>客户验收页（<code>DoneAck-acceptance.html</code>），不含代码、路径、批注或内部历史。</div>' +
+    '<div class="boundaryBox"><b>客户返回</b>客户验收结果（<code>DoneAck.review.json</code>），只含验收决定与说明。</div>' +
+    '<div class="boundaryBox"><b>交给 AI</b>AI 返工任务（<code>DoneAck-rework.md</code>），在右上角「交接与返工」生成，勿发客户。</div>' +
+    '<div class="boundaryBox"><b>自己保留</b>完整开发报告、统一存档（<code>DoneAck.session.json</code>）、历史备份与交接单。</div>' +
+    "</div>";
   dialog(
     "保存、恢复与回执",
     '<p><span class="syncBadge ' + esc(syncInfo.code) + '">' + esc(syncInfo.label) + '</span> ' +
       esc(syncInfo.detail) + "</p>" +
-      '<p><b>读取客户验收结果</b>：导入客户从验收页下载的 <code>DoneAck.review.json</code>（仅含验收决定与说明，不含代码）。</p>' +
-      '<p><b>清单</b>：仅含需求定义，不含验收结果。<b>切勿</b>将存档、历史或上轮记录发给客户。</p>' +
+      boundaryHtml +
       '<p id="importStatus" role="status"></p>',
     [
       ...(custom
         ? [
             [
-              "保存草稿文件",
+              "保存验收进度",
               () =>
                 download(
                   "DoneAck.draft.json",
