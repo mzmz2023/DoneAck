@@ -321,7 +321,15 @@ class Workspace:
             row = panel(hero, pady=(26, 3))
             button(row, "打开 Git 项目   →", self.choose, True)
             button(row, "体验示例", lambda: open_page(demo_path()), padx=10)
-            label(self.body, "快速开始", 18, INK, True, pady=(21, 10))
+            show_guide = getattr(self, "show_onboarding", True)
+            def toggle_guide():
+                self.show_onboarding = not getattr(self, "show_onboarding", True)
+                self.show(0)
+            button(row, "隐藏引导" if show_guide else "显示引导", toggle_guide, padx=4)
+            if show_guide:
+                strip = panel(self.body, WHITE, pad=12, border=True, pady=(12, 0))
+                label(strip, "首次使用 5 步：1 选择项目或示例  →  2 建立验收标准  →  3 看功能地图与拆解  →  4 确认或退回 AI  →  5 复验并签收", 12, MUTED)
+            label(self.body, "快速开始", 18, INK, True, pady=(16, 10))
             cards = panel(self.body, expand=True, fill="both")
             for n, (name, desc, link, action) in enumerate([
                 ("制定验收清单", "选择仓库，为每条需求\n指定验证方式。", "配置清单", lambda: self.show(1)),

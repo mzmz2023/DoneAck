@@ -2523,6 +2523,81 @@ dialog.comparing {
   background: #e7f1ff;
   color: #285696;
 }
+.onboardingCard {
+  background: white;
+  border: 1px solid #d5e2e8;
+  border-radius: 13px;
+  padding: 13px 16px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.onboardingHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+.onboardingSteps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.onboardingSteps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #f8fbfc;
+  border: 1px solid #e7eef2;
+}
+.onboardingSteps li > span {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--pale);
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.onboardingSteps li b {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.onboardingSteps li small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.boundaryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.boundaryBox {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #e1e9ee;
+  background: #f9fbfc;
+  font-size: 12.5px;
+}
+.boundaryBox b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ink);
+}
 @media (max-width: 760px) {
   .roundBanner {
     padding: 12px 14px;
@@ -2558,5 +2633,33 @@ dialog.comparing {
   .techList {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
+  }
+  .boundaryGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 360px) {
+  .wrap {
+    width: 96%;
+  }
+  .top {
+    gap: 5px;
+  }
+  .primary,
+  .basic,
+  .approve {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .onboardingSteps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .historyOverview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .guidanceCard,
+  .onboardingCard,
+  .score {
+    padding: 11px;
   }
 }

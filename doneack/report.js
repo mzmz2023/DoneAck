@@ -544,6 +544,18 @@ $("help").onclick = () =>
       "<h3>操作</h3><p><kbd>J</kbd> / <kbd>K</kbd> 选择下一项或上一项　<kbd>R</kbd> 切换已审标记　<kbd>/</kbd> 搜索　<kbd>Esc</kbd> 关闭弹窗</p>" +
       "<p>M 表示修改，A 表示新增，D 表示删除。绿色表示新增行，红色表示删除行。并排视图左边是起点，右边是工作区。</p>" +
       "<h3>隐私与交接</h3><p>原始 HTML 内含代码片段，请勿直接公开。进度和批注尝试保存在浏览器中。交接单默认只包含清单、批注、命令状态与下一步，不含代码正文。分享前请检查敏感信息。</p>",
+    [
+      [
+        "重新显示首次使用引导",
+        () => {
+          if (typeof setOnboardingDismissed === "function") setOnboardingDismissed(false);
+          modal.close();
+          if (typeof changeTab === "function") changeTab(true);
+          if (typeof renderBoard === "function") renderBoard();
+        },
+      ],
+      ["关闭", () => modal.close(), "primary"],
+    ],
   );
 
 function md(s) {

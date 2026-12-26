@@ -5,10 +5,10 @@ DoneAck 帮你审查 AI 交付的项目。先看业务功能和预期操作，�
 
 **0.5.2 · 本地运行 · 无需模型密钥**
 
-[让 AI 接入当前仓库](#setup-prompt) · [让 AI 发布项目到 GitHub](#publish-prompt) · [查看项目拆解示例](#project-map) · [5 分钟快速上手](#quick-start)
+[让 AI 接入当前仓库](#setup-prompt) · [让 AI 发布项目到 GitHub](#publish-prompt) · [查看项目拆解示例](#project-map) · [5 分钟快速入门](./docs/quick-start.md)
 
 <a id="quick-start"></a>
-## 5 分钟快速上手（不懂编程也能用）
+## 5 分钟快速上手（不懂编程也能用 · [完整图解步骤](./docs/quick-start.md)）
 
 1. **打开演示**：下载下方桌面版 ZIP 并解压，用浏览器打开 `examples/DoneAck-Demo.html`。
 2. **先看「建议下一步」**：首页顶部会直接告诉你这个项目现在卡在哪里、还剩多少项、该点哪个按钮。

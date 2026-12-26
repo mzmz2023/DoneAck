@@ -349,7 +349,9 @@ function renderBoard() {
     verdicts: verdictMap,
     history: histInfo,
     isCustom: Boolean(custom),
+    cacheState: !custom ? historyCacheState : "ok",
   });
+  const onboardingHtml = renderOnboardingGuide(Boolean(custom));
   const guideActionBtn = (act, primary = false) =>
     act
       ? '<button type="button" class="' +
@@ -368,8 +370,10 @@ function renderBoard() {
     esc(plan().title) +
     '</span><span>第 ' +
     esc(guide.round) +
-    ' 轮</span><span>' +
-    (guide.readyForFinal ? "可以进入最终确认" : "暂未满足最终确认") +
+    ' 轮验收</span><span>进度 ' +
+    esc(guide.pct) +
+    '%</span><span>' +
+    (guide.readyForFinal ? "可以进入最终确认" : "当前不能完成验收") +
     "</span></div>" +
     "<h2>" +
     esc(guide.title) +
@@ -379,9 +383,9 @@ function renderBoard() {
     guide.total +
     " 项</span><span>已确认 " +
     guide.accepted +
-    "</span><span>需修复 " +
+    "</span><span>需要修改 " +
     guide.fixNeeded +
-    "</span><span>需重查 " +
+    "</span><span>等待重查 " +
     guide.reverifyNeeded +
     "</span><span>待人工确认 " +
     guide.awaitingHuman +
@@ -493,6 +497,7 @@ function renderBoard() {
     )
     .join("");
   $("board").innerHTML =
+    onboardingHtml +
     guidanceCard +
     summary +
     pauseBanner +
@@ -501,12 +506,25 @@ function renderBoard() {
     '<div class="boardGrid"><div class="cases">' +
     (list || '<div class="blank">当前筛选下没有验收项。</div>') +
     '</div><div id="inspector"></div></div>';
+  if ($("onboardingGuide")) {
+    $("onboardingGuide").onclick = (event) => {
+      const btn = event.target.closest("[data-onboard]");
+      if (!btn) return;
+      if (btn.dataset.onboard === "skip") {
+        setOnboardingDismissed(true);
+        renderBoard();
+        toast("已隐藏首次使用引导，可在右上角「帮助」中重新打开");
+      } else if (btn.dataset.onboard === "features") {
+        openFeature();
+      }
+    };
+  }
   $("guidanceCard").onclick = (event) => {
     const btn = event.target.closest("[data-guide]");
     if (!btn) return;
     const act = btn.dataset.guide;
     if (act === "setup") newBoard(true);
-    else if (act === "history" || act === "extend") openHistory();
+    else if (act === "history" || act === "extend" || act === "recover_history") openHistory();
     else if (act === "filter_issue") {
       view = "issue";
       renderBoard();

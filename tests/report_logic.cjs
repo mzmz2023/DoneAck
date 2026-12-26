@@ -631,8 +631,8 @@ context.__mutLive = { workspace: wsH, revision: "rev-mut", time: "", criteria: [
 context.__pendFailDoc = { ...context.__hBase, limit: 3, rounds: [{ ...context.__hR1, criteria: [{ ...context.__hR1.criteria[0], evidenceStatus: "failed", decision: "pending", reason: "" }] }] };
 assert.equal(run("analyzeHistory(__pendFailDoc, __mutLive, {}).criteria[0].lifecycle"), "removed_or_changed");
 
-// Milestone B: guidance.js plain-language labels, 8-scenario deterministic guidance, exit hints, errors & sync status
-assert.equal(run('plainSourceLabel("report")'), "来源：本次审查报告");
+// Milestone B: guidance.js plain-language labels, 9-scenario deterministic guidance, onboarding, exit hints, errors & sync status
+assert.equal(run('plainSourceLabel("report")'), "来源：审查报告");
 assert.equal(run('plainExitHint(0)'), "检查正常完成");
 assert.equal(run('plainExitHint(1)'), "检查未通过，查看技术详情");
 assert.equal(run('plainExitHint(5)'), "检查未通过，查看技术详情");
@@ -646,16 +646,25 @@ assert.equal(run('describeSyncStatus({exportedBackup:true}).code'), "backup_expo
 assert.equal(run('describeSyncStatus({embeddedMatchesLocal:true,embeddedRoundCount:2,localRoundCount:2}).code'), "desktop_imported");
 assert.equal(run('describeSyncStatus({embeddedRoundCount:1,localRoundCount:2}).code'), "manual_needed");
 
-// All 8 prioritized scenarios for computeNextStep
+// All 9 prioritized scenarios for computeNextStep (data_error > limit_paused > failed > stale > rework > missing > awaiting_human > all_accepted)
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],cacheState:"corrupt"}).code'), "data_error");
 assert.equal(run('computeNextStep({criteria:[]}).code'), "no_plan");
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"failed"}],history:{paused:true,reworkUsed:3,reworkLimit:3,stopReasons:["达上限"]}}).code'), "limit_paused");
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"failed"},{id:"AC-02",status:"stale"}]}).code'), "failed");
+assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"stale"},{id:"AC-02",status:"manual"}],verdicts:{"AC-02":"rework"}}).code'), "stale");
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"manual"}],verdicts:{"AC-01":"rework"}}).code'), "rework");
-assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"stale"},{id:"AC-02",status:"missing"}]}).code'), "stale");
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"missing"}]}).code'), "missing");
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"pending"}}).code'), "awaiting_human");
 assert.equal(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"accepted"}}).code'), "all_accepted");
 assert.match(run('computeNextStep({criteria:[{id:"AC-01",status:"ready"}],verdicts:{"AC-01":"accepted"}}).snapshotNote'), /生成时的项目快照/);
+// First-time onboarding skip & reopen
+assert.equal(run("isOnboardingDismissed()"), false);
+assert.match(run("renderOnboardingGuide(false)"), /首次使用 · 5 步/);
+run("setOnboardingDismissed(true)");
+assert.equal(run("isOnboardingDismissed()"), true);
+assert.equal(run("renderOnboardingGuide(false)"), "");
+run("setOnboardingDismissed(false)");
+assert.equal(run("isOnboardingDismissed()"), false);
 
 // Milestone C: session.js pure SHA-256 parity, doneack-session/1 integrity & workspace checks, 5-format auto-recognition
 const nodeCrypto = require("node:crypto");

@@ -1125,12 +1125,18 @@ def multi_round_history(browser, folder):
     assert "已保存本轮摘要" not in page.locator("#toast").inner_text()
     page.evaluate("() => { Storage.prototype.setItem = window.__s; }")
 
-    # Milestone B: Guidance card, collapsible tech details & multi-viewport zero horizontal overflow
+    # Milestone B: Onboarding skip/reopen, Guidance card, collapsible tech details & 7-viewport zero horizontal overflow (320px-1920px)
     page.click("#boardTab")
+    expect(page.locator("#onboardingGuide")).to_be_visible()
+    page.click("#skipOnboarding")
+    expect(page.locator("#onboardingGuide")).to_be_hidden()
+    page.click("#help")
+    page.get_by_role("button", name="重新显示首次使用引导").click()
+    expect(page.locator("#onboardingGuide")).to_be_visible()
     expect(page.locator("#guidanceCard")).to_be_visible()
     expect(page.locator("#guidanceCard")).to_contain_text("说明：当前页面基于生成时的项目快照")
     expect(page.locator("#inspector details.techDetails summary")).to_contain_text("查看技术详情")
-    for w, h in [(375, 812), (390, 844), (768, 1024), (1280, 800), (1440, 900), (1920, 1080)]:
+    for w, h in [(320, 568), (375, 812), (390, 844), (768, 1024), (1280, 800), (1440, 900), (1920, 1080)]:
         page.set_viewport_size({"width": w, "height": h})
         page.click("#boardTab")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f"board overflow at {w}px"
@@ -1149,7 +1155,7 @@ def multi_round_history(browser, folder):
     # Sync badge honestly reports backup exported
     page.click("#close")
     page.click("#historyTab")
-    expect(page.locator("#historySyncBadge")).to_contain_text("已生成可供桌面导入的备份")
+    expect(page.locator("#historySyncBadge")).to_contain_text("已生成本地备份")
     # Unified import recognizes renamed file by content & cancel preserves draft
     page.click("#boardTab")
     page.click("#moreOps")
