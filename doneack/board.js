@@ -1246,14 +1246,14 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
               "开始复验",
               () => {
                 if (limitGate.requiresConfirm && !$("confirmRepeatBypass")?.checked) {
+                  text("roundSaveError", "请先勾选确认已排查重复失败原因。");
                   toast("请先勾选确认已排查重复失败原因。");
                   return;
                 }
-                let histSaved = { ok: true, message: "" };
                 if (savedLegacy) {
-                  histSaved = recordReworkTransition(savedLegacy, comparison);
-                  if (!histSaved.ok && histSaved.state === "capacity") {
-                    toast(histSaved.message);
+                  const histSaved = recordReworkTransition(savedLegacy, comparison);
+                  if (!histSaved.ok) {
+                    text("roundSaveError", histSaved.message);
                     return;
                   }
                 }
@@ -1276,11 +1276,7 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
                 dirty();
                 modal.close();
                 renderBoard();
-                toast(
-                  histSaved.ok
-                    ? "已开始复验，所有决定已重置为待确认"
-                    : "已开始复验，但历史记录未能保存：" + histSaved.message,
-                );
+                toast("已开始复验，所有决定已重置为待确认");
               },
               "primary",
             ],
@@ -1300,7 +1296,7 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
 
   dialog(
     mode === "preview" ? "复验对照预览" : "本轮复验对照",
-    '<p class="roundNote">' +
+    '<div id="roundSaveError" role="alert"></div><p class="roundNote">' +
       (mode === "preview"
         ? "对照上轮记录与本轮报告。取消或先定位查看都不会改动当前批注；点击「开始复验」后会替换本轮观察与截图，并将所有决定重置为待确认。"
         : "本轮复验对照摘要（仅内部可见，不会导出到客户验收页）。点击条目可直接定位到对应验收项。") +
@@ -1429,7 +1425,10 @@ function showRoundComparison(comparison, mode = "preview", savedLegacy = null) {
 }
 
 function saveRound() {
-  recordCurrentRoundSnapshot("report");
+  const saved = recordCurrentRoundSnapshot("report");
+  if (!saved.ok) {
+    toast(saved.message + " 仍可另存本轮文件。");
+  }
   const rows = items().map((r) => ({
     id: r.id,
     title: r.title,

@@ -366,7 +366,7 @@ function mergeHistory(existing, incoming, workspace) {
     if (rnd.rework && rnd.revision && seenReworkKeys.has(rk)) continue;
     if (rounds.length >= MAX_HISTORY_ROUNDS) {
       throw Error(
-        "复验历史已达 " + MAX_HISTORY_ROUNDS + " 轮上限，无法继续追加。请先备份全部历史并归档旧记录。",
+        "合并后超过 " + MAX_HISTORY_ROUNDS + " 轮，未写入历史。请先备份全部历史并归档旧记录。",
       );
     }
     rounds.push({ ...rnd });
@@ -379,9 +379,9 @@ function mergeHistory(existing, incoming, workspace) {
     if (seenExt.has(ext.id)) continue;
     if (extensions.length >= MAX_HISTORY_EXTENSIONS) {
       throw Error(
-        "返工上限调整记录已达 " +
+        "合并后超过 " +
           MAX_HISTORY_EXTENSIONS +
-          " 条上限，无法合并更多记录。请先备份全部历史并归档。",
+          " 条调整记录，未写入历史。请先备份全部历史并归档。",
       );
     }
     extensions.push({ ...ext });
@@ -1098,6 +1098,69 @@ let historyFilter = "all";
 let historySelectedId = "";
 let historyFileBusy = false;
 
+function historyUtf8Bytes(text) {
+  const s = String(text ?? "");
+  if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(s).length;
+  let bytes = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function inspectHistoryImport(existing, incoming, workspace) {
+  const base = validateHistory(existing, workspace);
+  const inc = validateHistory(incoming, workspace);
+  const seenIds = new Set(base.rounds.map((r) => r.id));
+  const seenReworkKeys = new Set(
+    base.rounds.filter((r) => r.rework && r.revision).map((r) => (r.parentId || "") + "|" + r.revision),
+  );
+  let newRounds = 0;
+  let duplicateRounds = 0;
+  for (const rnd of inc.rounds) {
+    const rk = (rnd.parentId || "") + "|" + rnd.revision;
+    if (seenIds.has(rnd.id) || (rnd.rework && rnd.revision && seenReworkKeys.has(rk))) {
+      duplicateRounds++;
+    } else {
+      newRounds++;
+      seenIds.add(rnd.id);
+      if (rnd.rework && rnd.revision) seenReworkKeys.add(rk);
+    }
+  }
+  const seenExt = new Set(base.extensions.map((e) => e.id));
+  const newExtensions = inc.extensions.filter((e) => !seenExt.has(e.id));
+  const mergedFull = mergeHistory(base, inc, workspace);
+  const raisesLimit = mergedFull.limit > base.limit;
+  const raisingExtensions = raisesLimit ? newExtensions.filter((e) => e.toLimit > base.limit) : [];
+  const mergedPreserveLimit = raisesLimit
+    ? validateHistory(
+        {
+          ...mergedFull,
+          limit: base.limit,
+          extensions: base.extensions.map((e) => ({ ...e })),
+        },
+        workspace,
+      )
+    : mergedFull;
+  return {
+    newRounds,
+    duplicateRounds,
+    newExtensionsCount: newExtensions.length,
+    currentLimit: base.limit,
+    incomingLimit: mergedFull.limit,
+    raisesLimit,
+    raisingExtensions,
+    mergedFull,
+    mergedPreserveLimit,
+  };
+}
+
 function classifyHistoryCache(rawText, workspace) {
   if (rawText === null || rawText === undefined) {
     return { state: "empty", doc: null, message: "" };
@@ -1158,9 +1221,24 @@ function saveWorkspaceHistory(nextDoc = null) {
       message: "浏览器禁止使用本地存储，历史仅保留在当前页面，请及时备份全部历史。",
     };
   }
+  let clean;
+  try {
+    clean = validateHistory(target, ws);
+  } catch (err) {
+    return { ok: false, state: "invalid", message: err.message };
+  }
+  const serialized = JSON.stringify(clean);
+  if (historyUtf8Bytes(serialized) > MAX_HISTORY_BYTES) {
+    return {
+      ok: false,
+      state: "quota",
+      message: "复验历史超过 2 MiB，未写入。请先备份全部历史并归档旧记录。",
+    };
+  }
+  const key = historyKeyFor(ws);
   let currentRaw = null;
   try {
-    currentRaw = localStorage.getItem(historyKeyFor(ws));
+    currentRaw = localStorage.getItem(key);
   } catch {
     historyCacheState = "unavailable";
     return {
@@ -1169,38 +1247,25 @@ function saveWorkspaceHistory(nextDoc = null) {
       message: "浏览器禁止使用本地存储，历史仅保留在当前页面，请及时备份全部历史。",
     };
   }
-  let merged = target;
-  if (currentRaw !== null && currentRaw !== lastWrittenHistoryRaw) {
-    const check = classifyHistoryCache(currentRaw, ws);
-    if (check.state === "corrupt" || check.state === "incompatible") {
-      historyCacheState = check.state;
-      historyCorruptRaw = currentRaw;
-      historyCorruptDeferred = false;
-      historyNotice = check.message;
-      return { ok: false, state: check.state, message: check.message };
+  if (currentRaw !== lastWrittenHistoryRaw) {
+    if (currentRaw !== null) {
+      const check = classifyHistoryCache(currentRaw, ws);
+      if (check.state === "corrupt" || check.state === "incompatible") {
+        historyCacheState = check.state;
+        historyCorruptRaw = currentRaw;
+        historyCorruptDeferred = false;
+        historyNotice = check.message;
+        return { ok: false, state: check.state, message: check.message };
+      }
     }
-    try {
-      // Idempotently merge latest disk/localStorage updates so another tab's extension/round is never lost.
-      merged = mergeHistory(check.doc, target, ws);
-    } catch (err) {
-      historyCacheState = "conflict";
-      const msg = "其他窗口已更新历史，自动合并未完成：" + err.message;
-      historyNotice = msg;
-      return { ok: false, state: "conflict", message: msg };
-    }
+    historyCacheState = "conflict";
+    const msg = "其他窗口已更新历史，请保留草稿并刷新后重试。";
+    historyNotice = msg;
+    return { ok: false, state: "conflict", message: msg };
   }
-  let serialized;
   try {
-    serialized = JSON.stringify(merged);
-    if (typeof TextEncoder !== "undefined" && new TextEncoder().encode(serialized).length > MAX_HISTORY_BYTES) {
-      return {
-        ok: false,
-        state: "quota",
-        message: "复验历史超过 2 MiB 上限，请先备份全部历史并归档旧记录。",
-      };
-    }
-    localStorage.setItem(historyKeyFor(ws), serialized);
-    workspaceHistory = merged;
+    localStorage.setItem(key, serialized);
+    workspaceHistory = clean;
     lastWrittenHistoryRaw = serialized;
     historyCacheState = "ok";
     return { ok: true, state: "ok", message: "" };
@@ -1297,75 +1362,126 @@ function initHistory() {
       } catch {
         throw Error("无法读取这份历史记录。文件可能不是有效的 JSON，请选择当前项目导出的备份。");
       }
-      if (custom || (trigger && !trigger.isConnected)) return;
-      let nextDoc;
+      if (custom || !trigger?.isConnected ||
+          (trigger === $("historyView") ? trigger.hidden : !modal.open)) return;
+      let incomingDoc;
       if (parsed && typeof parsed === "object" && parsed.schema === "doneack-round/1") {
         const resolved = resolveParentRound(workspaceHistory, parsed, data.workspace);
-        nextDoc = resolved.existing
+        incomingDoc = resolved.existing
           ? workspaceHistory
-          : mergeHistory(
-              workspaceHistory,
-              {
-                ...emptyHistory(data.workspace, data.project, workspaceHistory.limit),
-                rounds: [resolved.round],
-              },
-              data.workspace,
-            );
+          : {
+              ...emptyHistory(data.workspace, data.project, workspaceHistory.limit),
+              rounds: [resolved.round],
+            };
       } else {
-        nextDoc = mergeHistory(workspaceHistory, parsed, data.workspace);
+        incomingDoc = parsed;
       }
-      // If recovering from corrupt/incompatible cache via backup restore, confirm before replacing raw cache.
-      if (historyCacheState === "corrupt" || historyCacheState === "incompatible") {
+      const plan = inspectHistoryImport(workspaceHistory, incomingDoc, data.workspace);
+      const summaryLine =
+        "新增 " + plan.newRounds + " 轮 · 跳过重复 " + plan.duplicateRounds + " 轮 · 新增调整 " + plan.newExtensionsCount + " 条";
+      const commitDoc = (docToSave, forceReplaceCache, extraMsg = "") => {
+        if (forceReplaceCache) {
+          const serialized = JSON.stringify(docToSave);
+          if (historyUtf8Bytes(serialized) > MAX_HISTORY_BYTES) {
+            toast("复验历史超过 2 MiB，未能恢复。");
+            return false;
+          }
+          try {
+            localStorage.setItem(historyKeyFor(data.workspace), serialized);
+          } catch {
+            historyCacheState = "quota";
+            toast("浏览器存储空间不足，未能写入恢复后的历史。");
+            return false;
+          }
+          workspaceHistory = docToSave;
+          lastWrittenHistoryRaw = serialized;
+          historyCacheState = "ok";
+          historyCorruptRaw = "";
+          historyCorruptDeferred = false;
+          historyNotice = "";
+        } else {
+          const saved = saveWorkspaceHistory(docToSave);
+          if (!saved.ok) {
+            if ($("importStatus")) text("importStatus", saved.message);
+            else toast(saved.message);
+            if (!$("historyView").hidden) renderHistory();
+            return false;
+          }
+        }
+        updateHistoryTabBadge();
+        if (!$("historyView").hidden) renderHistory();
+        renderBoard();
+        const msg = "已恢复历史备份（" + summaryLine + (extraMsg ? "；" + extraMsg : "") + "）";
+        if ($("importStatus")) text("importStatus", msg);
+        toast(msg);
+        return true;
+      };
+
+      const isCorruptRecovery = historyCacheState === "corrupt" || historyCacheState === "incompatible";
+      if (isCorruptRecovery || plan.raisesLimit) {
+        const limitNotice = plan.raisesLimit
+          ? '<div class="alert"><b>注意：该历史备份包含更高的返工上限（当前 ' +
+            esc(plan.currentLimit) +
+            " 轮 → 文件 " +
+            esc(plan.incomingLimit) +
+            " 轮）</b><p>导入历史默认不会静默提高本机返工权限。请核对以下调整记录后由你决定是否采用：</p><ul>" +
+            plan.raisingExtensions
+              .map(
+                (ex) =>
+                  "<li>" +
+                  esc(ex.fromLimit + " → " + ex.toLimit + " 轮") +
+                  "（" +
+                  esc(ex.time ? when(ex.time) : "时间未知") +
+                  "）：" +
+                  esc(ex.reason) +
+                  "</li>",
+              )
+              .join("") +
+            "</ul></div>"
+          : "";
+        const body =
+          "<p>已校验该备份属于当前项目（" +
+          esc(summaryLine) +
+          "）。当前验收草稿、观察与人工决定不会被清空。</p>" +
+          (isCorruptRecovery
+            ? "<p>建议先点击「备份原始记录」保留损坏数据，再确认恢复。</p>"
+            : "") +
+          limitNotice;
+        const buttons = [["取消", () => modal.close()]];
+        if (plan.raisesLimit) {
+          buttons.push([
+            "仅合并轮次（保持上限 " + plan.currentLimit + "）",
+            () => {
+              modal.close();
+              commitDoc(plan.mergedPreserveLimit, isCorruptRecovery, "已保留本机上限 " + plan.currentLimit + " 轮");
+            },
+          ]);
+          buttons.push([
+            "确认并应用新上限 " + plan.incomingLimit,
+            () => {
+              modal.close();
+              commitDoc(plan.mergedFull, isCorruptRecovery, "已人工确认上限至 " + plan.incomingLimit + " 轮");
+            },
+            "primary",
+          ]);
+        } else {
+          buttons.push([
+            "确认恢复历史",
+            () => {
+              modal.close();
+              commitDoc(plan.mergedFull, isCorruptRecovery);
+            },
+            "primary",
+          ]);
+        }
         dialog(
-          "预览并确认恢复历史备份",
-          "<p>已校验这份备份属于当前项目，共 <b>" +
-            esc(nextDoc.rounds.length) +
-            "</b> 轮历史记录、<b>" +
-            esc(nextDoc.extensions.length) +
-            "</b> 条上限调整记录。当前验收草稿与人工决定不会被清空。</p>" +
-            "<p>建议先点击「备份原始记录」保留损坏数据，再确认恢复。</p>",
-          [
-            ["取消", () => modal.close()],
-            [
-              "确认恢复历史",
-              () => {
-                historyCacheState = "ok";
-                historyCorruptRaw = "";
-                historyCorruptDeferred = false;
-                lastWrittenHistoryRaw = null;
-                try {
-                  localStorage.setItem(historyKeyFor(data.workspace), JSON.stringify(nextDoc));
-                  lastWrittenHistoryRaw = JSON.stringify(nextDoc);
-                  workspaceHistory = nextDoc;
-                  historyNotice = "";
-                  modal.close();
-                  updateHistoryTabBadge();
-                  if (!$("historyView").hidden) renderHistory();
-                  renderBoard();
-                  toast("已从备份恢复复验历史，当前验收内容已保留");
-                } catch {
-                  historyCacheState = "quota";
-                  modal.close();
-                  toast("浏览器存储空间不足，未能写入恢复后的历史。");
-                }
-              },
-              "primary",
-            ],
-          ],
+          isCorruptRecovery ? "预览并确认恢复历史备份" : "确认导入历史权限变更",
+          body,
+          buttons,
         );
         return;
       }
-      const saved = saveWorkspaceHistory(nextDoc);
-      if (!saved.ok) {
-        if ($("importStatus")) text("importStatus", saved.message);
-        else toast(saved.message);
-        if (!$("historyView").hidden) renderHistory();
-        return;
-      }
-      updateHistoryTabBadge();
-      if (!$("historyView").hidden) renderHistory();
-      if ($("importStatus")) text("importStatus", "已恢复并合并复验历史（共 " + workspaceHistory.rounds.length + " 轮）。");
-      toast("已恢复历史备份，当前批注未改动");
+      commitDoc(plan.mergedFull, false);
     } catch (err) {
       if ($("importStatus")) text("importStatus", err.message);
       else toast(err.message);
@@ -1519,7 +1635,7 @@ function exportHistoryFile() {
   if (custom || !workspaceHistory) return;
   const saved = recordCurrentRoundSnapshot("report");
   if (!saved.ok) {
-    toast("已导出已有历史备份（未写入当前轮：" + saved.message + "）");
+    toast(saved.message + " 仅导出当前已有历史。");
   }
   download(
     "DoneAck.history.json",

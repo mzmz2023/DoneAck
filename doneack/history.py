@@ -591,7 +591,7 @@ def merge_history(existing, incoming, workspace):
             continue
         if len(rounds) >= MAX_ROUNDS:
             raise core.LensError(
-                f"复验历史已达 {MAX_ROUNDS} 轮上限，无法继续追加。请先备份全部历史并归档旧记录。"
+                f"合并后超过 {MAX_ROUNDS} 轮，未写入历史。请先备份全部历史并归档旧记录。"
             )
         rounds.append(rnd)
         seen_ids.add(rnd["id"])
@@ -605,7 +605,7 @@ def merge_history(existing, incoming, workspace):
             continue
         if len(extensions) >= MAX_EXTENSIONS:
             raise core.LensError(
-                f"返工上限调整记录已达 {MAX_EXTENSIONS} 条上限，无法合并更多记录。请先备份全部历史并归档。"
+                f"合并后超过 {MAX_EXTENSIONS} 条调整记录，未写入历史。请先备份全部历史并归档。"
             )
         extensions.append(ext)
         seen_ext.add(ext["id"])
@@ -669,38 +669,174 @@ def _round_matches_legacy(round_entry, legacy_round):
     return True
 
 
-def import_file(root: Path, path: Path):
-    """Import doneack-history/1, doneack-round/1, or doneack-review/1 into local history.json."""
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_HISTORY_BYTES:
-        raise core.LensError("请提供 2 MiB 以内的有效 JSON 文件。")
+SESSION_SCHEMA = "doneack-session/1"
+MAX_SESSION_BYTES = 5 * 1024 * 1024
+
+
+def _verify_session_history(raw, workspace):
+    """Verify doneack-session/1 integrity digest and extract its optional historySummary."""
+    if not isinstance(raw, dict) or raw.get("schema") != SESSION_SCHEMA:
+        raise core.LensError("统一存档格式无效。")
+    if raw.get("workspace") != workspace:
+        raise core.LensError("无法导入其他工作区的统一存档。")
+    integrity = raw.get("integrity")
+    if (
+        not isinstance(integrity, dict)
+        or integrity.get("algorithm") != "sha256"
+        or not isinstance(integrity.get("digest"), str)
+        or not HEX64.fullmatch(integrity["digest"])
+    ):
+        raise core.LensError("统一存档缺少完整性校验摘要。")
+    canonical = json.dumps(
+        {
+            "schema": raw.get("schema"),
+            "workspace": raw.get("workspace"),
+            "project": raw.get("project"),
+            "title": raw.get("title"),
+            "revision": raw.get("revision"),
+            "savedAt": raw.get("savedAt"),
+            "progress": raw.get("progress"),
+            "roundSnapshot": raw.get("roundSnapshot"),
+            "annotations": raw.get("annotations"),
+            "historySummary": raw.get("historySummary"),
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf8")
+    if hashlib.sha256(canonical).hexdigest() != integrity["digest"]:
+        raise core.LensError("统一存档完整性校验未通过，文件可能已损坏或被修改。")
+    hist = raw.get("historySummary")
+    if hist is not None:
+        return validate_history(hist, workspace)
+    rs = raw.get("roundSnapshot")
+    if isinstance(rs, dict) and rs.get("schema") == ROUND_SCHEMA:
+        rnd = round_from_legacy_round(rs, workspace)
+        doc = empty_history(workspace, str(raw.get("project") or ""), DEFAULT_LIMIT)
+        doc["rounds"] = [rnd]
+        return doc
+    raise core.LensError("统一存档中不包含可导入的历史记录。")
+
+
+def inspect_history_import(existing, incoming, workspace):
+    """Inspect merge stats and detect whether incoming extensions would raise local rework limit."""
+    base = validate_history(existing, workspace)
+    inc = validate_history(incoming, workspace)
+    seen_ids = {r["id"] for r in base["rounds"]}
+    seen_rework_keys = {
+        (r.get("parentId"), r.get("revision"))
+        for r in base["rounds"]
+        if r["rework"] and r["revision"]
+    }
+    new_rounds = 0
+    duplicate_rounds = 0
+    for rnd in inc["rounds"]:
+        rk = (rnd.get("parentId"), rnd.get("revision"))
+        if rnd["id"] in seen_ids or (rnd["rework"] and rnd["revision"] and rk in seen_rework_keys):
+            duplicate_rounds += 1
+        else:
+            new_rounds += 1
+            seen_ids.add(rnd["id"])
+            if rnd["rework"] and rnd["revision"]:
+                seen_rework_keys.add(rk)
+    seen_ext = {e["id"] for e in base["extensions"]}
+    new_extensions = [e for e in inc["extensions"] if e["id"] not in seen_ext]
+    merged_full = merge_history(base, inc, workspace)
+    raises_limit = merged_full["limit"] > base["limit"]
+    raising_extensions = [e for e in new_extensions if e["toLimit"] > base["limit"]] if raises_limit else []
+    merged_preserve = (
+        validate_history(
+            {
+                **merged_full,
+                "limit": base["limit"],
+                "extensions": [dict(e) for e in base["extensions"]],
+            },
+            workspace,
+        )
+        if raises_limit
+        else merged_full
+    )
+    return {
+        "new_rounds": new_rounds,
+        "duplicate_rounds": duplicate_rounds,
+        "new_extensions_count": len(new_extensions),
+        "current_limit": base["limit"],
+        "incoming_limit": merged_full["limit"],
+        "raises_limit": raises_limit,
+        "raising_extensions": raising_extensions,
+        "merged_full": merged_full,
+        "merged_preserve_limit": merged_preserve,
+    }
+
+
+def _resolve_import_doc(root: Path, path: Path, existing, workspace):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_SESSION_BYTES:
+        raise core.LensError("请提供 5 MiB 以内的有效 JSON 文件。")
     raw = core.read_json(path)
     if not isinstance(raw, dict):
         raise core.LensError("导入文件格式无效。")
-    workspace = core.home_for(root).name
-    existing, warning = load_history(root)
-    if warning:
-        raise core.LensError(warning + " 请先检查或移除损坏的历史文件后再导入。")
     schema = raw.get("schema")
     if schema == HISTORY_SCHEMA:
-        merged = merge_history(existing, raw, workspace)
-        return save_history(root, merged)
+        if path.stat().st_size > MAX_HISTORY_BYTES:
+            raise core.LensError("复验历史文件超过 2 MiB 上限。")
+        return validate_history(raw, workspace), HISTORY_SCHEMA
+    if schema == SESSION_SCHEMA:
+        return _verify_session_history(raw, workspace), SESSION_SCHEMA
     if schema == ROUND_SCHEMA:
+        if path.stat().st_size > MAX_HISTORY_BYTES:
+            raise core.LensError("上轮记录超过 2 MiB 上限。")
         rnd = round_from_legacy_round(raw, workspace)
         if any(_round_matches_legacy(r, rnd) for r in existing["rounds"]):
-            return existing
+            return existing, ROUND_SCHEMA
         incoming = empty_history(workspace, root.name, existing["limit"])
         incoming["rounds"] = [rnd]
-        merged = merge_history(existing, incoming, workspace)
-        return save_history(root, merged)
+        return incoming, ROUND_SCHEMA
     if schema == REVIEW_SCHEMA:
+        if path.stat().st_size > 1024 * 1024:
+            raise core.LensError("客户回执超过 1 MiB 上限。")
         report = core.evidence(root)
         ac.evaluate(report, raw)
         rnd = round_from_evidence(report, raw.get("votes"), rework=False, source=REVIEW_SCHEMA)
         incoming = empty_history(workspace, root.name, existing["limit"])
         incoming["rounds"] = [rnd]
-        merged = merge_history(existing, incoming, workspace)
-        return save_history(root, merged)
-    raise core.LensError("仅支持 doneack-history/1、doneack-round/1 或 doneack-review/1 文件。")
+        return incoming, REVIEW_SCHEMA
+    raise core.LensError("仅支持 doneack-history/1、doneack-session/1、doneack-round/1 或 doneack-review/1 文件。")
+
+
+def inspect_import_file(root: Path, path: Path):
+    """Preview merge stats and limit changes before modifying local history.json."""
+    workspace = core.home_for(root).name
+    existing, warning = load_history(root)
+    if warning:
+        raise core.LensError(warning + " 请先检查或移除损坏的历史文件后再导入。")
+    incoming, source_schema = _resolve_import_doc(root, path, existing, workspace)
+    plan = inspect_history_import(existing, incoming, workspace)
+    plan["source_schema"] = source_schema
+    return plan
+
+
+def import_file_with_stats(root: Path, path: Path, allow_limit_increase: bool = False):
+    """Import supported JSON into local history.json, refusing silent limit escalation by default."""
+    plan = inspect_import_file(root, path)
+    blocked_escalation = bool(plan["raises_limit"] and not allow_limit_increase)
+    target = plan["merged_preserve_limit"] if blocked_escalation else plan["merged_full"]
+    saved = save_history(root, target)
+    stats = {
+        "source_schema": plan["source_schema"],
+        "new_rounds": plan["new_rounds"],
+        "duplicate_rounds": plan["duplicate_rounds"],
+        "new_extensions_count": 0 if blocked_escalation else plan["new_extensions_count"],
+        "current_limit": saved["limit"],
+        "incoming_limit": plan["incoming_limit"],
+        "limit_escalation_blocked": blocked_escalation,
+        "raising_extensions": plan["raising_extensions"],
+    }
+    return saved, stats
+
+
+def import_file(root: Path, path: Path, allow_limit_increase: bool = False):
+    """Import doneack-history/1, doneack-session/1, doneack-round/1, or doneack-review/1."""
+    saved, _ = import_file_with_stats(root, path, allow_limit_increase=allow_limit_increase)
+    return saved
 
 
 def extend_limit(root: Path, new_limit: int, reason: str):

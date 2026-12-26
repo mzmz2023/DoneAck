@@ -214,7 +214,8 @@ def main(args=None):
     hist = sub.add_parser(
         "history", help="查看、导入、导出本机复验历史或调整返工轮次上限"
     )
-    hist.add_argument("--import", dest="import_path", type=Path, help="导入 .history.json / .round.json / .review.json")
+    hist.add_argument("--import", dest="import_path", type=Path, help="导入 .history.json / .session.json / .round.json / .review.json")
+    hist.add_argument("--allow-limit-increase", action="store_true", help="仅限人工明确确认后使用：允许导入历史提高本机返工上限")
     hist.add_argument("--export", dest="export_path", type=Path, help="导出本机历史到项目外路径")
     hist.add_argument("--limit", type=int, help="设置或延长连续返工上限（1-20）")
     hist.add_argument("--reason", default="", help="调整上限时的可追溯说明")
@@ -231,8 +232,13 @@ def main(args=None):
         if a.action == "init":
             print(acceptance.init_plan(root))
         elif a.action == "history":
+            import_stats = None
             if a.import_path:
-                history.import_file(root, a.import_path.resolve())
+                _, import_stats = history.import_file_with_stats(
+                    root,
+                    a.import_path.resolve(),
+                    allow_limit_increase=bool(a.allow_limit_increase),
+                )
             if a.limit is not None:
                 history.extend_limit(root, a.limit, a.reason)
             if a.export_path:
@@ -248,6 +254,17 @@ def main(args=None):
                 core.write_json(target, doc)
             doc, warning = history.load_history(root)
             summary = history.analyze(doc, core.evidence(root))
+            if import_stats:
+                summary["import_stats"] = {
+                    k: import_stats[k]
+                    for k in ("source_schema", "new_rounds", "duplicate_rounds", "new_extensions_count", "limit_escalation_blocked")
+                }
+                if import_stats["limit_escalation_blocked"]:
+                    esc_msg = (
+                        f"已合并轮次，但未自动将本机返工上限从 {import_stats['current_limit']} 提高至 "
+                        f"{import_stats['incoming_limit']}；如需提高上限请由人工核对原因后手动调整。"
+                    )
+                    warning = (warning + " " + esc_msg).strip() if warning else esc_msg
             if warning:
                 summary["warning"] = warning
             if a.criterion:

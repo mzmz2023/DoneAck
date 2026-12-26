@@ -241,6 +241,15 @@ class HistoryModuleTests(unittest.TestCase):
         )
         doc["rounds"].append(r2)
 
+        full = dict(doc, rounds=[dict(r1, id=f"full-{i}", seq=i+1) for i in range(50)])
+        with self.assertRaisesRegex(core.LensError, "50"):
+            history.merge_history(full, doc, ws)
+        self.assertEqual(len(history.merge_history(full, full, ws)["rounds"]), 50)
+        east = dict(id="east", time="2026-10-01T09:00:00+08:00", fromLimit=3, toLimit=1, reason="首次")
+        utc = dict(id="utc", time="2026-10-01T01:01:00Z", fromLimit=1, toLimit=3, reason="再授权")
+        self.assertEqual(history.merge_history(dict(doc, extensions=[east]),
+                                               dict(doc, extensions=[utc], limit=3), ws)["limit"], 3)
+
         # Duplicate round IDs rejected
         bad_dup = dict(doc, rounds=[r1, r1])
         with self.assertRaises(core.LensError):
@@ -644,6 +653,105 @@ class HistoryModuleTests(unittest.TestCase):
         }
         with self.assertRaises(core.LensError):
             acceptance.evaluate(fake_report, acceptance.read_receipt(sess))
+
+    def test_a5_limit_escalation_guard_and_boundaries(self):
+        """Milestone A3/A5: 49/50/51 & 19/20/21 boundaries, UTF-8 byte parity, and no silent limit increase on import."""
+        self._write_fixture()
+        ws = core.home_for(self.repo).name
+        # Seed local history at limit=2
+        history.extend_limit(self.repo, 2, "本机收紧至 2 轮")
+        # Build external history trying to raise limit to 7 via an extension record
+        ext_doc = history.empty_history(ws, self.repo.name, limit=7)
+        ext_doc["extensions"] = [
+            {
+                "id": "ext-raise-7",
+                "time": "2099-01-01T10:00:00Z",
+                "fromLimit": 2,
+                "toLimit": 7,
+                "reason": "外部文件试图提高上限 🚀 中文",
+            }
+        ]
+        ext_doc["rounds"] = [
+            {
+                "id": "r-ext-1",
+                "seq": 1,
+                "parentId": None,
+                "revision": "rev-ext-1",
+                "createdAt": "2026-12-26T09:00:00Z",
+                "source": "report",
+                "head": "abc1234",
+                "branch": "main",
+                "planDigest": "p" * 12,
+                "rework": False,
+                "outcome": "rework_requested",
+                "pendingIssues": 1,
+                "diff": {"added": [], "removed": [], "changed": [], "evidenceChanged": [], "reusable": []},
+                "criteria": [
+                    {
+                        "id": "AC-01",
+                        "title": "负折扣保护",
+                        "kind": "unittest",
+                        "defDigest": "d" * 12,
+                        "evidenceKey": None,
+                        "evidenceStatus": "failed",
+                        "decision": "rework",
+                        "reason": "中文与表情 🧪",
+                        "unmet": [],
+                        "failedCases": ["t.a"],
+                        "exitCode": 1,
+                        "failureSummary": "fail",
+                    }
+                ],
+            }
+        ]
+        ext_path = self.folder / "ext-raise.history.json"
+        ext_path.write_text(json.dumps(ext_doc, ensure_ascii=False), "utf8")
+
+        # Default import_file_with_stats MUST merge rounds while blocking silent limit escalation
+        saved, stats = history.import_file_with_stats(self.repo, ext_path, allow_limit_increase=False)
+        self.assertEqual(saved["limit"], 2)
+        self.assertTrue(stats["limit_escalation_blocked"])
+        self.assertEqual(stats["new_rounds"], 1)
+        self.assertEqual(len(saved["rounds"]), 1)
+
+        # Re-importing with explicit allow_limit_increase=True applies limit=7 and skips duplicate round
+        saved2, stats2 = history.import_file_with_stats(self.repo, ext_path, allow_limit_increase=True)
+        self.assertEqual(saved2["limit"], 7)
+        self.assertFalse(stats2["limit_escalation_blocked"])
+        self.assertEqual(stats2["new_rounds"], 0)
+        self.assertEqual(stats2["duplicate_rounds"], 1)
+
+        # Boundary checks: 19 -> 20 extensions succeeds, 21 raises
+        base19 = history.empty_history(ws, self.repo.name, limit=5)
+        base19["extensions"] = [
+            {"id": f"e-{i}", "time": f"2026-12-25T00:{i:02d}:00Z", "fromLimit": 3, "toLimit": 5, "reason": "r"}
+            for i in range(19)
+        ]
+        one_more = history.empty_history(ws, self.repo.name, limit=6)
+        one_more["extensions"] = [
+            {"id": "e-19", "time": "2026-12-25T00:19:00Z", "fromLimit": 5, "toLimit": 6, "reason": "r20"}
+        ]
+        m20 = history.merge_history(base19, one_more, ws)
+        self.assertEqual(len(m20["extensions"]), 20)
+        extra21 = history.empty_history(ws, self.repo.name, limit=7)
+        extra21["extensions"] = [
+            {"id": "e-20", "time": "2026-12-25T00:20:00Z", "fromLimit": 6, "toLimit": 7, "reason": "r21"}
+        ]
+        with self.assertRaisesRegex(core.LensError, "20"):
+            history.merge_history(m20, extra21, ws)
+
+        # Boundary checks: 49 -> 50 rounds succeeds, 51 raises
+        r_tpl = ext_doc["rounds"][0]
+        base49 = history.empty_history(ws, self.repo.name, limit=3)
+        base49["rounds"] = [dict(r_tpl, id=f"b-{i}", seq=i + 1, revision=f"rv-{i}") for i in range(49)]
+        r50 = history.empty_history(ws, self.repo.name, limit=3)
+        r50["rounds"] = [dict(r_tpl, id="b-49", seq=1, revision="rv-49")]
+        m50 = history.merge_history(base49, r50, ws)
+        self.assertEqual(len(m50["rounds"]), 50)
+        r51 = history.empty_history(ws, self.repo.name, limit=3)
+        r51["rounds"] = [dict(r_tpl, id="b-50", seq=1, revision="rv-50")]
+        with self.assertRaisesRegex(core.LensError, "50"):
+            history.merge_history(m50, r51, ws)
 
 
 if __name__ == "__main__":

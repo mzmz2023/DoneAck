@@ -501,7 +501,15 @@ context.__hR2 = {
 };
 context.__hDoc = { ...context.__hBase, limit: 1, rounds: [context.__hR1, context.__hR2] };
 const mergedH = run(`mergeHistory(__hDoc, __hDoc, "${wsH}")`);
+context.__east = {id:"east", time:"2026-10-01T09:00:00+08:00", fromLimit:3, toLimit:1, reason:"首次"};
+context.__utc = {id:"utc", time:"2026-10-01T01:01:00Z", fromLimit:1, toLimit:3, reason:"再授权"};
+assert.equal(run(`mergeHistory({...__hDoc, extensions:[__east]},
+  {...__hDoc, extensions:[__utc], limit:3}, "${wsH}").limit`), 3);
 assert.equal(mergedH.rounds.length, 2); // idempotent merge!
+context.__full = {...context.__hDoc, rounds: Array.from({length: 50}, (_, i) =>
+  ({...context.__hR1, id: "full-" + i, seq: i + 1}))};
+assert.throws(() => run(`mergeHistory(__full, __hDoc, "${wsH}")`), /50/);
+assert.equal(run(`mergeHistory(__full, __full, "${wsH}").rounds.length`), 50);
 // Wrong workspace and duplicate round IDs rejected
 assert.throws(() => run('validateHistory(__hDoc, "other-ws")'), /本仓库/);
 context.__hDup = { ...context.__hDoc, rounds: [context.__hR1, context.__hR1] };
@@ -613,7 +621,7 @@ assert.equal(run(`classifyHistoryCache(JSON.stringify(__hDoc), "${wsH}").state`)
 // Capacity overflow throws explicit error (no silent drop)
 context.__e15 = { ...fxBase, limit: 15, extensions: Array.from({ length: 15 }, (_, i) => ({ id: "ea-" + i, time: "2026-12-24T09:" + String(i).padStart(2, "0") + ":00Z", fromLimit: 1, toLimit: 15, reason: "a" })) };
 context.__e10 = { ...fxBase, limit: 10, extensions: Array.from({ length: 10 }, (_, i) => ({ id: "eb-" + i, time: "2026-12-24T10:" + String(i).padStart(2, "0") + ":00Z", fromLimit: 15, toLimit: 10, reason: "b" })) };
-assert.throws(() => run("mergeHistory(__e15, __e10, __fx.workspace)"), /20 条上限/);
+assert.throws(() => run("mergeHistory(__e15, __e10, __fx.workspace)"), /超过 20 条调整记录/);
 
 // Confirmed repeat failure under numeric limit sets requiresConfirm=true
 assert.equal(run('canStartReworkRound(__hExtended, "rw-1", "rev-3", analyzeHistory(__hExtended, __hLive, {})).requiresConfirm'), true);
@@ -716,6 +724,24 @@ const pkt = run("clientPacket()");
 assert.equal("historySummary" in pkt, false);
 assert.equal("integrity" in pkt, false);
 assert.equal("roundSnapshot" in pkt, false);
+
+// Milestone A3/A5: UTF-8 multi-byte length parity (Chinese + Emoji) & inspectHistoryImport escalation guard
+for (const sample of ["abc", "中文测试", "验收 🚀🧪✅", "混合a中🚀"]) {
+  assert.equal(run(`historyUtf8Bytes(${JSON.stringify(sample)})`), Buffer.byteLength(sample, "utf8"));
+}
+context.__escInc = {
+  ...context.__hBase,
+  limit: 8,
+  extensions: [{ id: "ext-up-8", time: "2026-12-26T10:00:00Z", fromLimit: 3, toLimit: 8, reason: "外部提权" }],
+  rounds: [context.__hR1],
+};
+const escPlan = run(`inspectHistoryImport(__hBase, __escInc, "${wsH}")`);
+assert.equal(escPlan.raisesLimit, true);
+assert.equal(escPlan.currentLimit, 2);
+assert.equal(escPlan.incomingLimit, 8);
+assert.equal(escPlan.mergedPreserveLimit.limit, 2);
+assert.equal(escPlan.mergedPreserveLimit.rounds.length, 1);
+assert.equal(escPlan.mergedFull.limit, 8);
 
 run("files.length=0;state.done=[];refresh()");
 assert.equal(e.target.hidden, true);

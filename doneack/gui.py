@@ -774,7 +774,7 @@ class Workspace:
 
         def sync_history():
             path = filedialog.askopenfilename(
-                title="选择复验历史或上轮记录",
+                title="选择复验历史备份、统一存档或上轮记录",
                 filetypes=[("DoneAck JSON", "*.json")],
             )
             if not path:
@@ -782,24 +782,61 @@ class Workspace:
             for widget in result.winfo_children():
                 widget.destroy()
 
-            def do_import():
-                doc = history.import_file(self.root, Path(path))
-                report = core.evidence(self.root)
-                return history.analyze(doc, report)
+            def do_preview():
+                return history.inspect_import_file(self.root, Path(path))
 
-            def done_import(info):
-                self.report["history"], _ = history.load_history(self.root)
-                label(
-                    result,
-                    f"已同步复验历史 · 共 {len(info['rounds'])} 轮（返工 {info['rework_used']}/{info['rework_limit']}）",
-                    16,
-                    WARN if info["paused"] else TEAL,
-                    True,
-                )
-                if info["stop_reasons"]:
-                    label(result, "；".join(info["stop_reasons"]), 13, WARN, pady=(6, 0))
+            def after_preview(plan):
+                allow_raise = False
+                if plan["raises_limit"]:
+                    reasons = "\n".join(
+                        f"· {e['fromLimit']} → {e['toLimit']} 轮：{e['reason']}"
+                        for e in plan["raising_extensions"]
+                    )
+                    choice = messagebox.askyesnocancel(
+                        "确认导入历史权限变更",
+                        f"该文件包含更高的返工上限（当前 {plan['current_limit']} 轮 → 文件 {plan['incoming_limit']} 轮）：\n\n"
+                        f"{reasons}\n\n"
+                        "选择「是」：人工确认并应用新上限。\n"
+                        "选择「否」：仅合并轮次，保持当前上限不变。\n"
+                        "选择「取消」：取消本次导入。",
+                        default="no",
+                        parent=self.window,
+                    )
+                    if choice is None:
+                        label(result, "已取消导入，原有历史未变动。", 14, MUTED, pady=10)
+                        return
+                    allow_raise = bool(choice)
 
-            self.run("正在校验并同步复验历史…", do_import, done_import)
+                def do_import():
+                    doc, stats = history.import_file_with_stats(
+                        self.root, Path(path), allow_limit_increase=allow_raise
+                    )
+                    report = core.evidence(self.root)
+                    return history.analyze(doc, report), stats
+
+                def done_import(res):
+                    info, stats = res
+                    self.report["history"], _ = history.load_history(self.root)
+                    label(
+                        result,
+                        f"已同步复验历史 · 共 {len(info['rounds'])} 轮（连续返工 {info['rework_used']}/{info['rework_limit']}）",
+                        16,
+                        WARN if info["paused"] else TEAL,
+                        True,
+                    )
+                    stat_line = (
+                        f"合并明细：新增 {stats['new_rounds']} 轮 · 跳过重复 {stats['duplicate_rounds']} 轮 · "
+                        f"新增上限调整 {stats['new_extensions_count']} 条"
+                    )
+                    if stats["limit_escalation_blocked"]:
+                        stat_line += f"（已按选择保留本机上限 {stats['current_limit']} 轮）"
+                    label(result, stat_line, 13, MUTED, pady=(6, 0))
+                    if info["stop_reasons"]:
+                        label(result, "；".join(info["stop_reasons"]), 13, WARN, pady=(6, 0))
+
+                self.run("正在写入复验历史…", do_import, done_import)
+
+            self.run("正在校验并预览复验历史…", do_preview, after_preview)
 
         def adjust_limit():
             doc, _ = history.load_history(self.root)
